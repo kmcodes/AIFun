@@ -261,6 +261,8 @@ unlimited practice tunes. Keys 1–7 play the pads, Enter submits.
 
 **[▶ Play it](https://kmcodes.github.io/AIFun/boing-forest.html)**
 
+[![Boing Forest: the ball mid-jump over toadstools, a hedgehog ahead](boing-forest.png)](https://kmcodes.github.io/AIFun/boing-forest.html)
+
 A one-button jumping game: a bouncing ball rolls through a parallax forest and
 you hop over stumps, logs, toadstools, rocks and hedgehogs. Press **Space** or
 tap to jump, **M** to mute. The pace picks up as your score climbs.
