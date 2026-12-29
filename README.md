@@ -6,6 +6,22 @@ turned out kind of pretty.
 
 ---
 
+## Contents
+
+- [🐠 `aquarium.py` — terminal aquarium](#-aquariumpy--terminal-aquarium)
+- [🌀 `flowfield.py` — flow-field generative art](#-flowfieldpy--flow-field-generative-art)
+- [🐦 `boids.py` — flocking simulation](#-boidspy--flocking-simulation)
+- [🎡 `harmonograph.py` — pendulum drawing machine](#-harmonographpy--pendulum-drawing-machine)
+- [🛰 `iss.py` — where is the ISS right now?](#-isspy--where-is-the-iss-right-now)
+- [🌍 `quakesong.py` — listen to the Earth](#-quakesongpy--listen-to-the-earth)
+- [🟩 `wordleish.html` — a Wordle you own](#-wordleishhtml--a-wordle-you-own)
+- [🎵 `sargamle.html` — Wordle for the ears, in sargam](#-sargamlehtml--wordle-for-the-ears-in-sargam)
+- [🌲 `boing-forest.html` — jump the forest](#-boing-foresthtml--jump-the-forest)
+- [🖼 gallery](#-gallery)
+- [requirements](#requirements)
+
+---
+
 ## 🐠 `aquarium.py` — terminal aquarium
 
 An animated ASCII aquarium that runs right in your terminal. Fish made of
@@ -238,6 +254,19 @@ Beginner-friendly on purpose:
 
 Daily tune seeded from the UTC date (same for everyone, per raag), plus
 unlimited practice tunes. Keys 1–7 play the pads, Enter submits.
+
+---
+
+## 🌲 `boing-forest.html` — jump the forest
+
+**[▶ Play it](https://kmcodes.github.io/AIFun/boing-forest.html)**
+
+A one-button jumping game: a bouncing ball rolls through a parallax forest and
+you hop over stumps, logs, toadstools, rocks and hedgehogs. Press **Space** or
+tap to jump, **M** to mute. The pace picks up as your score climbs.
+
+One static HTML file — the art is embedded and the boing is synthesised with
+WebAudio, so it also works offline straight from disk.
 
 ---
 
