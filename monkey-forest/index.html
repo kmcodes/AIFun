@@ -17,9 +17,12 @@
 <script src="assets/sounds.js"></script>
 <script src="assets/scenery.js"></script>
 <script src="assets/obstacles.js"></script>
+<script src="assets/jump.js"></script>
+<script src="assets/bananas.js"></script>
+<script src="assets/director.js"></script>
 <script>
-const W = 640, HT = 480, FLOOR = 400, MONKEY_X = 150;
-const GRAVITY = 2400, JUMP = 950;            // pixels per second (squared)
+const W = 640, HT = 480, FLOOR = Jump.FLOOR, MONKEY_X = Jump.X;
+const SPAWN_X = W + 130;                     // far enough out that a banana arc starts off screen
 const canvas = document.getElementById('game');
 let ctx = canvas.getContext('2d');      // swapped while obstacle sprites are drawn
 
@@ -45,11 +48,11 @@ const layers = [0, 1, 2, 3, 4, 5].map(n => load('layer' + n));
 const PARALLAX = [1, 2, 3, 5, 8, 11];        // layer 4 is the ground, layer 5 the front ferns
 const MIST = [[210, 350, 150], [240, 370, 125], [270, 385, 100], [300, 392, 55]];
 
-let state = 'ready', y, vy, travel = 0, speed, score, best = Number(localStorage.getItem('monkeyBest')) || 0, record, cleared, overAt = 0, stumps, gap, puffs = [], rig, audio;
+let state = 'ready', y, vy, travel = 0, speed, score, best = Number(localStorage.getItem('monkeyBest')) || 0, record, cleared, overAt = 0, stumps, gap, puffs = [], rig, audio, released, director, bananas, eaten, bananaGap;
 const rand = (a, b) => a + Math.random() * (b - a);
 const leaves = Array.from({ length: 14 }, () => ({ x: rand(0, W), y: rand(0, HT), v: rand(25, 60), a: rand(0, 6) }));
 
-function reset() { y = FLOOR; vy = 0; speed = 240; score = 0; cleared = 0; record = false; stumps = []; gap = 300; rig = newRig(); }
+function reset() { y = FLOOR; vy = 0; released = false; director = Director.createDirector(); bananas = []; eaten = 0; bananaGap = 0; speed = 240; score = 0; cleared = 0; record = false; stumps = []; gap = 300; rig = newRig(); }
 
 // width and height ranges are also the hitbox, so each drawing fills its box
 const KINDS = {
@@ -387,6 +390,27 @@ function gameOverSound() {                   // a wooden bonk, then three fallin
   note('triangle', 0.76, 0.6, 262, 196, 0.3);        // the last one sags
 }
 
+function blip() {
+  if (!audio) return;
+  const t = audio.currentTime, osc = audio.createOscillator(), gain = audio.createGain();
+  osc.frequency.setValueAtTime(880, t);
+  osc.frequency.exponentialRampToValueAtTime(1320, t + 0.08);
+  gain.gain.setValueAtTime(0.18, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+  osc.connect(gain).connect(master);
+  osc.start(t); osc.stop(t + 0.12);
+}
+
+function banana(x, y) {
+  ctx.save();
+  ctx.translate(x, y);
+  for (const [width, color] of [[9, '#2a170c'], [6, '#ffd84a']]) {
+    ctx.lineCap = 'round'; ctx.lineWidth = width; ctx.strokeStyle = color;
+    ctx.beginPath(); ctx.arc(0, -7, 11, 0.6, 2.5); ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function press() {
   if (!audio) {                              // browsers allow sound only after a key or tap
     audio = new AudioContext();
@@ -397,8 +421,9 @@ function press() {
   audio.resume();
   if (state === 'over' && performance.now() - overAt < 700) return;      // don't skip the results by accident
   if (state !== 'playing') { reset(); state = 'playing'; }
-  if (y >= FLOOR) { vy = -JUMP; screech(); }
+  if (y >= FLOOR) { vy = -Jump.VELOCITY; released = false; screech(); }
 }
+function release() { released = true; }      // letting go early turns the jump into a hop
 
 addEventListener('keydown', e => {
   if (e.code === 'KeyM' && !e.repeat) setMuted(!muted);
@@ -409,6 +434,8 @@ addEventListener('keydown', e => {
   if (e.code === 'Space' && e.target !== muteButton) { e.preventDefault(); if (!e.repeat) press(); }
 });
 addEventListener('pointerdown', e => { if (e.target !== muteButton) press(); });
+addEventListener('keyup', e => { if (e.code === 'Space') release(); });
+for (const type of ['pointerup', 'pointercancel', 'blur']) addEventListener(type, release);
 
 function gameOver() {
   if (state === 'over') return;
@@ -439,8 +466,9 @@ function results() {
   write(Math.floor(score), 225, 68);
   if (record) write('New best!', 254, 18, '#a8332c');
   else write(`Best ${best}`, 254, 18, '#6b6f5c');
-  write(`Obstacles cleared: ${cleared}`, 298, 20);
-  if (performance.now() - overAt >= 700) write('Press Space or tap to play again', 350, 17, '#6b6f5c');
+  write(`Obstacles cleared: ${cleared}`, 292, 20);
+  write(`Bananas: ${eaten}`, 318, 20);
+  if (performance.now() - overAt >= 700) write('Press Space or tap to play again', 356, 17, '#6b6f5c');
   credit();
 }
 
@@ -456,37 +484,44 @@ function update(dt) {
   for (const p of puffs) { p.x += (p.vx - pace) * dt; p.y += p.vy * dt; p.vy += 500 * dt; p.life -= dt; }
   puffs = puffs.filter(p => p.life > 0);
 
-  const airborne = y < FLOOR || vy < 0;
-  vy += GRAVITY * dt;
-  y += vy * dt;
-  let impact = 0;
-  if (y >= FLOOR) {
-    if (airborne) impact = vy;
-    y = FLOOR; vy = 0;
-    if (airborne) {
-      for (let i = 0; i < 16; i++) puffs.push({ x: MONKEY_X, y: FLOOR, vx: rand(-140, 140), vy: rand(-150, -30), life: rand(0.2, 0.5) });
-    }
+  const m = { y, vy, released };
+  const impact = Jump.step(m, dt);
+  y = m.y; vy = m.vy;
+  if (impact) {
+    for (let i = 0; i < 16; i++) puffs.push({ x: MONKEY_X, y: FLOOR, vx: rand(-140, 140), vy: rand(-150, -30), life: rand(0.2, 0.5) });
   }
   animate(dt, pace, impact);
   if (state !== 'playing') return;
 
   speed = Math.min(430, speed + 4 * dt);
   score += dt * 10;
-  gap -= speed * dt;
-  if (gap <= 0) {
+  director.update(dt);
+  if (director.event === 'shower' && director.phase === 'event') {
+    bananaGap -= speed * dt;
+    if (bananaGap <= 0) {
+      bananas.push(...Bananas.arc(SPAWN_X, speed, Math.random() < 0.5, {}));
+      bananaGap = speed * 1.25;
+    }
+    gap = speed * 1.25;                      // room after the last arc before obstacles return
+  }
+  if (director.obstacles) gap -= speed * dt;
+  if (director.obstacles && gap <= 0) {
     const others = Object.keys(KINDS).filter(k => k !== lastKind);      // never the same twice in a row
     lastKind = others[Math.floor(Math.random() * others.length)];
-    stumps.push(obstacle(lastKind, W + 30));
-    gap = rand(330, 560);
+    const o = obstacle(lastKind, SPAWN_X);
+    stumps.push(o);
+    const rush = director.event === 'rush';
+    if (!rush && Math.random() < 0.35) bananas.push(...Bananas.arc(o.x + o.w / 2, speed, Math.random() < 0.5, {}));
+    gap = rush ? speed * Director.RUSH_GAP : rand(330, 560);
   }
   for (const s of stumps) {
     s.x -= speed * dt;
-    for (const [cx, up, r] of [[0, 20, 15], [8, 43, 13]]) {       // body and head; limbs and tail are forgiven
-      const nx = Math.max(s.x, Math.min(MONKEY_X + cx, s.x + s.w));
-      const ny = Math.max(FLOOR - s.h, Math.min(y - up, FLOOR));
-      if (Math.hypot(MONKEY_X + cx - nx, y - up - ny) < r) gameOver();
-    }
+    if (Jump.hits(y, s)) gameOver();
   }
+  for (const b of bananas) b.x -= speed * dt;
+  const got = Bananas.collect(bananas, y);
+  bananas = got.list.filter(b => b.x > -20);
+  if (got.taken) { eaten += got.taken; score += got.points; blip(); }
   for (const s of stumps)
     if (!s.passed && s.x + s.w < MONKEY_X - 15) { s.passed = true; cleared++; }
   stumps = stumps.filter(s => s.x + s.w > -10);
@@ -548,6 +583,7 @@ function draw() {
   ctx.fillStyle = `rgba(30,15,10,${Math.max(0.08, 0.45 - 0.3 * height)})`;
   ctx.beginPath(); ctx.ellipse(MONKEY_X - 4, FLOOR, 26 * Math.max(0.5, 1.1 - 0.4 * height), 6, 0, 0, 7); ctx.fill();
 
+  for (const b of bananas) banana(b.x, FLOOR - b.up);
   drawMonkey();
 
   ctx.fillStyle = 'rgba(206,172,128,0.7)';
@@ -568,6 +604,14 @@ function draw() {
   ctx.font = 'bold 20px system-ui';
   ctx.textAlign = 'left';
   ctx.fillText(`Score ${Math.floor(score)}   Best ${best}`, 16, 30);
+  if (state === 'playing' && director.banner) {
+    ctx.fillStyle = 'rgba(244,240,224,0.92)';
+    ctx.fillRect(W / 2 - 140, 70, 280, 52);
+    ctx.fillStyle = '#a8332c';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 26px system-ui';
+    ctx.fillText(director.banner, W / 2, 105);
+  }
   if (state === 'ready') {
     ctx.fillStyle = 'rgba(244,240,224,0.88)';        // panel so trees don't hide the text
     ctx.fillRect(W / 2 - 160, 108, 320, 96);
@@ -576,7 +620,7 @@ function draw() {
     ctx.font = 'bold 34px system-ui';
     ctx.fillText('Monkey Forest', W / 2, 150);
     ctx.font = '20px system-ui';
-    ctx.fillText('Press Space or tap to jump', W / 2, 185);
+    ctx.fillText('Tap to hop, hold to jump higher', W / 2, 185);
     credit();
   }
 }

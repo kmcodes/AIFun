@@ -14,3 +14,4 @@ Status: `todo` · `in-progress` · `done` · `parked`
 | ID | Feature | Status | Notes |
 |----|---------|--------|-------|
 | M1 | Better jump "hoo" | todo | Current chimp hoot is okay for now. Try another recording, or record our own "ooh!". |
+| M2 | More biomes: desert (kangaroo rat), snowy tundra (polar bear or penguin) | later | After the five surprise-director steps. |

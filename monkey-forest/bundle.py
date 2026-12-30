@@ -10,7 +10,7 @@ html = html.replace(old, "im.src = ART[name];").replace('<script>\n', '<script>\
 tag = '<script src="assets/sounds.js"></script>'
 assert tag in html
 html = html.replace(tag, '<script>\n' + open('assets/sounds.js').read() + '</script>')
-for name in ('scenery', 'obstacles'):
+for name in ('scenery', 'obstacles', 'jump', 'bananas', 'director'):
     tag = f'<script src="assets/{name}.js"></script>'
     assert tag in html
     html = html.replace(tag, '<script>\n' + open(f'assets/{name}.js').read() + '</script>')
