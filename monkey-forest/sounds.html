@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<meta charset="utf-8"><title>Jump sounds</title>
+<body style="font:18px system-ui;padding:24px">
+<p>Click to hear each jump sound. The game uses <b>chimp</b>.</p>
+<script src="assets/sounds.js"></script>
+<script>
+for (const [name, clips] of Object.entries(SOUNDS)) {
+  const b = document.body.appendChild(document.createElement('button'));
+  let n = 0;
+  b.textContent = name; b.style.cssText = 'font:inherit;margin:4px;padding:10px 18px';
+  b.onclick = () => new Audio(clips[n++ % clips.length]).play();
+}
+</script>

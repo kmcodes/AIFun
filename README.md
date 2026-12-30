@@ -279,6 +279,13 @@ screen shows your score, best and obstacles cleared.
 One static HTML file with the art and sounds embedded, so it also works offline
 straight from disk.
 
+**Editing it:** the source is in [`monkey-forest/`](monkey-forest/). Change
+`index.html` there, then rebuild the single file:
+
+```bash
+python3 monkey-forest/bundle.py   # writes boing-forest.html
+```
+
 **Sound credit:** the jump hoot is trimmed from
 ["Pant-hoot call made by a male chimpanzee"](https://commons.wikimedia.org/wiki/File:Pant-hoot_call_made_by_a_male_chimpanzee.ogg)
 by Pawel Fedurek et al.,
