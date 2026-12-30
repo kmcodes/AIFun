@@ -52,3 +52,12 @@ a monkey, so a biome can supply its own art and animal.
 
 ## Left to the builder
 Hop height, banana drawing and sound, banner style and exact timings, all tuned by playing.
+
+## Step 2: vine gorge (30-12-2026)
+- Third event. Gorges wider than the longest jump; jump and keep holding to grab the vine,
+  let go on the upswing to fly across. Missing means a fall and game over.
+- Real pendulum physics. Gorge width and swing size were tuned by tests so that there is
+  room for error.
+- Bananas: a proper banana shape with a glow, and six patterns, never the same twice running.
+- `?event=vines`, `?event=shower` or `?event=rush` starts that event at once, for trying it out.
+- Not built yet: the canopy route.

@@ -56,16 +56,28 @@ test('a tap and a hold can each clear every obstacle at every speed', () => {
   }
 });
 
-test('a banana arc over an obstacle can be fully collected without a hit', () => {
-  for (const kind in BIGGEST) for (const speed of SPEEDS) for (const high of [false, true]) {
-    const o = obstacle(kind, 500);
-    const ok = TIMES.some(at => {
-      const r = run({ speed, obstacles: [{ ...o }], bananas: Bananas.arc(o.x + o.w / 2, speed, high, {}),
-        presses: [{ at, hold: high ? 2 : 0 }] });
-      return !r.hit && r.taken === 5 && r.points === 100;
-    });
-    assert.ok(ok, `${kind} ${speed} high=${high}`);
+test('every banana pattern is fully collectable, over obstacles and in the open', () => {
+  for (const name in Bananas.PATTERNS) for (const speed of SPEEDS) for (const high of [false, true]) {
+    const p = Bananas.PATTERNS[name];
+    for (const kind of p.overObstacle ? Object.keys(BIGGEST) : [null]) for (const pick of [0, 0.5, 0.999]) {
+      const o = kind && obstacle(kind, 500);
+      const bananas = Bananas.pattern(name, 500 + (o ? o.w / 2 : 0), speed, high, () => pick);
+      const n = bananas.length, jumps = p.jumps(high);
+      const offsets = bananas.jumpAt.map(x => (x - Jump.X) / speed);
+      const ok = Array.from({ length: 120 }, (_, i) => (i - 60) * DT).some(nudge => {
+        const r = run({ speed, obstacles: o ? [{ ...o }] : [], bananas: bananas.map(b => ({ ...b })), seconds: 5,
+          presses: offsets.map((t, i) => ({ at: t - Bananas.rise(jumps[i]) + nudge, hold: jumps[i] ? 2 : 0 })) });
+        return !r.hit && r.taken === n;
+      });
+      assert.ok(ok, `${name} ${speed} high=${high} ${kind} pick=${pick}`);
+    }
   }
+});
+
+test('patterns differ from one another', () => {
+  const shapes = new Set(Object.keys(Bananas.PATTERNS).map(name =>
+    JSON.stringify(Bananas.pattern(name, 500, 300, true, () => 0.5).map(b => [Math.round(b.x), Math.round(b.up)]))));
+  assert.strictEqual(shapes.size, Object.keys(Bananas.PATTERNS).length);
 });
 
 test('obstacles in a rush can be cleared one after another, hopping or holding', () => {

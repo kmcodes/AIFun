@@ -5,12 +5,12 @@ const Jump = (() => {
   const HOP_AFTER = 70, HOP_VELOCITY = 520;    // a released jump is cut only once this high
 
   // m = { y, vy, released }. Holding gives the full jump; letting go early gives a hop.
-  function step(m, dt) {
+  function step(m, dt, ground = true) {      // ground = false over a gorge
     if (m.released && FLOOR - m.y >= HOP_AFTER && m.vy < -HOP_VELOCITY) m.vy = -HOP_VELOCITY;
     const airborne = m.y < FLOOR || m.vy < 0;
     m.vy += GRAVITY * dt;
     m.y += m.vy * dt;
-    if (m.y < FLOOR) return 0;
+    if (!ground || m.y < FLOOR) return 0;
     const impact = airborne ? m.vy : 0;              // landing speed, 0 if already standing
     m.y = FLOOR; m.vy = 0;
     return impact;

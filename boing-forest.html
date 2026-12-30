@@ -364,12 +364,12 @@ const Jump = (() => {
   const HOP_AFTER = 70, HOP_VELOCITY = 520;    // a released jump is cut only once this high
 
   // m = { y, vy, released }. Holding gives the full jump; letting go early gives a hop.
-  function step(m, dt) {
+  function step(m, dt, ground = true) {      // ground = false over a gorge
     if (m.released && FLOOR - m.y >= HOP_AFTER && m.vy < -HOP_VELOCITY) m.vy = -HOP_VELOCITY;
     const airborne = m.y < FLOOR || m.vy < 0;
     m.vy += GRAVITY * dt;
     m.y += m.vy * dt;
-    if (m.y < FLOOR) return 0;
+    if (!ground || m.y < FLOOR) return 0;
     const impact = airborne ? m.vy : 0;              // landing speed, 0 if already standing
     m.y = FLOOR; m.vy = 0;
     return impact;
@@ -392,7 +392,7 @@ if (typeof module !== 'undefined') module.exports = Jump;
 // Where bananas go and when they are picked up. No drawing here.
 const Bananas = (() => {
   const J = typeof module !== 'undefined' ? require('./jump.js') : Jump;
-  const EACH = 10, ALL = 50, REACH = 11;
+  const EACH = 10, REACH = 11;
 
   // heights of a real jump, frame by frame, so an arc is always collectable
   function path(high) {
@@ -401,17 +401,46 @@ const Bananas = (() => {
     return ups;
   }
 
-  // five around the top of that jump: x on screen, up = height above the ground
-  function arc(centreX, speed, high, group) {
+  // seconds from take-off to the top of a jump
+  const rise = high => { const ups = path(high); return ups.indexOf(Math.max(...ups)) / 120; };
+
+  // part of a real jump: fractions run from -1 (take-off) through 0 (top) to 1 (landing)
+  function along(x, speed, high, fractions) {
     const ups = path(high), top = ups.indexOf(Math.max(...ups));
-    return [-0.6, -0.3, 0, 0.3, 0.6].map(f => {
-      const i = Math.round(top + f * (ups.length - top));
-      return { x: centreX + speed * (i - top) / 120, up: ups[i] + 25, group };
+    return fractions.map(f => {
+      const i = Math.round(top + f * (f < 0 ? top : ups.length - 1 - top));
+      return { x: x + speed * (i - top) / 120, up: ups[i] + 25 };
     });
   }
+  const spread = (from, to, n) => Array.from({ length: n }, (_, i) => from + (to - from) * i / (n - 1));
+  const between = (random, a, b) => a + Math.floor(random() * (b - a + 1));
+  const one = high => [high];
 
-  // bananas still out there, plus what was just picked up. A group knows how many it has left to take.
-  const got = new WeakMap();
+  // jumps: which jumps collect it, in order. overObstacle: safe to hang above one.
+  const PATTERNS = {
+    arc:    { overObstacle: true, jumps: one, make: (x, v, h, r) => along(x, v, h, spread(-0.6, 0.6, between(r, 3, 5))) },
+    climb:  { overObstacle: true, jumps: one, make: (x, v, h, r) => along(x, v, h, spread(-0.7, 0, between(r, 3, 4))) },
+    drop:   { overObstacle: true, jumps: one, make: (x, v, h, r) => along(x, v, h, spread(0, 0.7, between(r, 3, 4))) },
+    bunch:  { overObstacle: true, jumps: one, make: (x, v, h) => {
+      const [top] = along(x, v, h, [0]);
+      return [[-13, -6], [13, -6], [0, 12]].map(([dx, dy]) => ({ x: top.x + dx, up: top.up + dy }));
+    } },
+    trail:  { overObstacle: false, jumps: () => [], make: (x, v, h, r) =>
+      Array.from({ length: between(r, 3, 6) }, (_, i) => ({ x: x + i * 34, up: 30 })) },
+    hops:   { overObstacle: false, jumps: () => [false, false], make: (x, v) =>
+      [...along(x, v, false, [-0.4, 0, 0.4]), ...along(x + v * 0.85, v, false, [-0.4, 0, 0.4])] },
+  };
+
+  // a list of bananas sharing one group; jumpAt: x of the top of each jump that collects them
+  function pattern(name, x, speed, high, random = Math.random) {
+    const places = PATTERNS[name].make(x, speed, high, random);
+    const group = { size: places.length, taken: 0 };
+    const list = places.map(p => ({ ...p, group }));
+    list.jumpAt = PATTERNS[name].jumps(high).map((_, i) => x + i * speed * 0.85);
+    return list;
+  }
+
+  // bananas still out there, plus what was just picked up. Taking a whole group earns a bonus.
   function collect(list, y) {
     let points = 0, taken = 0;
     const left = list.filter(b => {
@@ -419,17 +448,72 @@ const Bananas = (() => {
         Math.hypot(b.x - J.X - cx, J.FLOOR - b.up - (y - up)) < r + REACH);
       if (!near) return true;
       taken++; points += EACH;
-      const count = (got.get(b.group) || 0) + 1;
-      got.set(b.group, count);
-      if (count === 5) points += ALL;
+      if (++b.group.taken === b.group.size && b.group.size > 1) points += b.group.size * EACH;
       return false;
     });
     return { list: left, points, taken };
   }
 
-  return { arc, collect };
+  return { PATTERNS, pattern, rise, collect };
 })();
 if (typeof module !== 'undefined') module.exports = Bananas;
+</script>
+<script>
+// Gorges crossed by swinging. The vine is a pendulum; letting go turns its speed into a flight.
+const Vine = (() => {
+  const J = typeof module !== 'undefined' ? require('./jump.js') : Jump;
+  const LENGTH = 230, TOP = 330;             // vine length; height of its anchor above the ground
+  const START = -0.75, END = 1.0;            // radians from straight down: where it waits, how far it swings
+  const HANG = 80, GRIP = 50;                // hands above feet; how close the hands must come
+  const GAP = 390;                           // wider than the longest jump
+  const LEAD = LENGTH * Math.sin(-START) - 20;       // anchor, measured from the near edge
+
+  const create = x => ({ x, anchor: x + LEAD, angle: START, used: false });
+  const end = v => ({ x: v.anchor + LENGTH * Math.sin(v.angle), up: TOP - LENGTH * Math.cos(v.angle) });
+  const overGap = v => v.x < J.X && J.X < v.x + GAP;
+
+  // one frame for the runner: m = { y, vy, released, held, swing, fly }
+  function advance(m, vines, dt, speed) {
+    const move = dx => { for (const v of vines) { v.x -= dx; v.anchor -= dx; } };
+    let dx = 0, impact = 0, grabbed = false;
+
+    if (m.swing) {
+      const v = m.swing, before = v.angle;
+      // energy of a pendulum gives its speed at any angle; the floor stops it stalling at the top
+      const rate = Math.max(0.6, Math.sqrt(Math.max(0, 2 * J.GRAVITY / LENGTH * (Math.cos(before) - Math.cos(END)))));
+      v.angle = Math.min(END, before + rate * dt);
+      dx = LENGTH * (Math.sin(v.angle) - Math.sin(before));
+      m.y = J.FLOOR - (end(v).up - HANG); m.vy = 0;
+      if (!m.held || v.angle >= END) {       // let go: keep the pendulum's velocity
+        const speedAlong = LENGTH * rate;
+        m.fly = speedAlong * Math.cos(v.angle);
+        m.vy = -speedAlong * Math.sin(v.angle);
+        m.released = false; m.swing = null;
+      }
+    } else {
+      dx = (m.fly ?? speed) * dt;
+      impact = J.step(m, dt, m.y <= J.FLOOR && !vines.some(overGap));
+      if (impact) m.fly = null;
+    }
+    move(dx);
+
+    if (!m.swing && m.held && m.y < J.FLOOR) {
+      for (const v of vines) {
+        const tip = end(v);
+        if (v.used || Math.hypot(tip.x - J.X, tip.up - (J.FLOOR - m.y + HANG)) > GRIP) continue;
+        const snap = tip.x - J.X;            // the world shifts so the vine's end is in the hands
+        move(snap); dx += snap;
+        v.used = true; m.swing = v; m.fly = null; m.y = J.FLOOR - (tip.up - HANG); m.vy = 0;
+        grabbed = true;
+        break;
+      }
+    }
+    return { dx, impact, grabbed };
+  }
+
+  return { LENGTH, TOP, GAP, HANG, create, end, overGap, advance };
+})();
+if (typeof module !== 'undefined') module.exports = Vine;
 </script>
 <script>
 // Breaks up normal running with random events. Knows nothing about forests or monkeys.
@@ -437,14 +521,17 @@ const Director = (() => {
   const EVENTS = {
     shower: { name: 'Banana shower!', seconds: 6, obstacles: false },
     rush: { name: 'Obstacle rush!', seconds: 7, obstacles: true },
+    vines: { name: 'Vine gorge!', hint: 'Hold to grab, let go to fly', seconds: 9, obstacles: false },
   };
   const WARN = 1.5;                 // banner time before an event, with nothing new coming
   const RUSH_GAP = 0.9;             // seconds between obstacles in a rush; a full jump lasts 0.79
 
-  function createDirector(random = Math.random) {
-    let left = 10.5, recent = [];   // so the first event starts at about 12 s
+  // only: always that event, almost at once (for trying one out)
+  function createDirector(random = Math.random, only) {
+    let left = EVENTS[only] ? 0.5 : 10.5, recent = [];   // so the first event starts at about 12 s
     const d = {
       phase: 'calm', event: null,
+      get hint() { return d.phase === 'warn' && EVENTS[d.event].hint || null; },
       get banner() { return d.phase === 'warn' ? EVENTS[d.event].name : null; },
       get obstacles() { return d.phase === 'calm' || (d.phase === 'event' && EVENTS[d.event].obstacles); },
       update(dt) {
@@ -453,13 +540,13 @@ const Director = (() => {
         if (d.phase === 'calm') {
           let keys = Object.keys(EVENTS);
           if (recent.length === 2 && recent[0] === recent[1]) keys = keys.filter(k => k !== recent[0]);
-          d.event = keys[Math.floor(random() * keys.length)];
+          d.event = EVENTS[only] ? only : keys[Math.floor(random() * keys.length)];
           recent = [...recent, d.event].slice(-2);
           d.phase = 'warn'; left = WARN;
         } else if (d.phase === 'warn') {
           d.phase = 'event'; left = EVENTS[d.event].seconds;
         } else {
-          d.phase = 'calm'; d.event = null; left = 18.5 + random() * 10;
+          d.phase = 'calm'; d.event = null; left = EVENTS[only] ? 3 : 18.5 + random() * 10;
         }
       },
     };
@@ -507,11 +594,12 @@ const layers = [0, 1, 2, 3, 4, 5].map(n => load('layer' + n));
 const PARALLAX = [1, 2, 3, 5, 8, 11];        // layer 4 is the ground, layer 5 the front ferns
 const MIST = [[210, 350, 150], [240, 370, 125], [270, 385, 100], [300, 392, 55]];
 
-let state = 'ready', y, vy, travel = 0, speed, score, best = Number(localStorage.getItem('monkeyBest')) || 0, record, cleared, overAt = 0, stumps, gap, puffs = [], rig, audio, released, director, bananas, eaten, bananaGap;
+let state = 'ready', y, vy, travel = 0, speed, score, best = Number(localStorage.getItem('monkeyBest')) || 0, record, cleared, overAt = 0, stumps, gap, puffs = [], rig, audio, released, director, bananas, eaten, bananaGap, held, swing, fly, vines, gorgeGap, lastPattern;
+const ONLY = new URLSearchParams(location.search).get('event');   // ?event=vines to try one event
 const rand = (a, b) => a + Math.random() * (b - a);
 const leaves = Array.from({ length: 14 }, () => ({ x: rand(0, W), y: rand(0, HT), v: rand(25, 60), a: rand(0, 6) }));
 
-function reset() { y = FLOOR; vy = 0; released = false; director = Director.createDirector(); bananas = []; eaten = 0; bananaGap = 0; speed = 240; score = 0; cleared = 0; record = false; stumps = []; gap = 300; rig = newRig(); }
+function reset() { y = FLOOR; vy = 0; released = false; director = Director.createDirector(Math.random, ONLY); bananas = []; eaten = 0; bananaGap = 0; held = false; swing = null; fly = null; vines = []; gorgeGap = 0; speed = 240; score = 0; cleared = 0; record = false; stumps = []; gap = 300; rig = newRig(); }
 
 // width and height ranges are also the hitbox, so each drawing fills its box
 const KINDS = {
@@ -657,7 +745,7 @@ function bySpeed(v, rise, apex, fall) {
 }
 
 function animate(dt, pace, impact) {
-  const m = rig, grounded = y >= FLOOR;
+  const m = rig, grounded = y === FLOOR;
   if (impact) {                              // the harder the hit, the deeper the crouch
     m.crouchV += impact * 0.42; m.since = 0; m.slid = 0; m.air = 0; m.phase = 0;
   }
@@ -673,16 +761,19 @@ function animate(dt, pace, impact) {
   m.tail += m.tailV * dt;
 
   const ease = rate => 1 - Math.exp(-rate * dt);
-  const swing = Math.sin(2 * Math.PI * m.phase);
+  const stride = Math.sin(2 * Math.PI * m.phase);
   const landing = grounded ? 1 - smooth((m.since - 0.1) / 0.2) : 0;
   let near, far, lean;
-  if (!grounded) {                           // [shoulder, elbow]: throw up, float, then spread for balance
+  if (swing) {                               // hanging: both arms straight up
+    near = [3.0, 0.1]; far = [2.85, 0.15];
+    lean = 0.1;
+  } else if (!grounded) {                    // [shoulder, elbow]: throw up, float, then spread for balance
     near = [bySpeed(vy, 2.9, 2.1, 1.5), bySpeed(vy, 0.15, 0.8, 0.35)];
     far = [bySpeed(vy, 2.5, -1.9, -1.4), bySpeed(vy, 0.3, 0.6, 0.3)];
     lean = bySpeed(vy, 0.2, 0.45, 0.3);
   } else {
-    near = [lerp(0.15 - 0.9 * swing, 0.55, landing), lerp(0.8, 0.25, landing)];
-    far = [lerp(0.15 + 0.9 * swing, 0.3, landing), lerp(0.8, 0.25, landing)];
+    near = [lerp(0.15 - 0.9 * stride, 0.55, landing), lerp(0.8, 0.25, landing)];
+    far = [lerp(0.15 + 0.9 * stride, 0.3, landing), lerp(0.8, 0.25, landing)];
     lean = lerp(0.6, 0.45, landing) + Math.max(0, m.crouch) * 0.035;
   }
   for (const [limb, aim] of [[m.near, near], [m.far, far]])
@@ -751,7 +842,7 @@ function paw([x, y], skin) {
 }
 
 function drawMonkey() {
-  const m = rig, grounded = y >= FLOOR;
+  const m = rig, grounded = y === FLOOR;
   const bob = grounded ? 2 * Math.cos(4 * Math.PI * m.phase) * smooth((m.since - 0.15) / 0.2) : 0;
   const hip = [-4, -30 + Math.max(-4, Math.min(17, m.crouch)) + bob];
   const up = [Math.sin(m.lean), -Math.cos(m.lean)];
@@ -766,7 +857,7 @@ function drawMonkey() {
     const [a, e] = angles;
     let elbow = [shoulder[0] + UPPER * Math.sin(a), shoulder[1] + UPPER * Math.cos(a)];
     let hand = [elbow[0] + FORE * Math.sin(a + e), elbow[1] + FORE * Math.cos(a + e)];
-    const floor = FLOOR - y - 2;             // ground height as seen from the monkey
+    const floor = y > FLOOR ? 999 : FLOOR - y - 2;      // ground height as seen from the monkey (none in a gorge)
     if (hand[1] > floor) [elbow, hand] = reach(shoulder, [hand[0], floor], UPPER, FORE, 1);
     limb([shoulder, elbow, hand], 7, far ? FUR_FAR : FUR, far ? SKIN_FAR : SKIN);
     if (!far) oval(FUR, shoulder[0], shoulder[1], 5.5, 5.5);      // no seam where the arm joins
@@ -774,6 +865,9 @@ function drawMonkey() {
 
   ctx.save();
   ctx.translate(MONKEY_X, y);
+  if (swing) {                               // tilt with the vine, about the hands
+    ctx.translate(0, -Vine.HANG); ctx.rotate(-swing.angle); ctx.translate(-3, Vine.HANG);
+  }
 
   const tail = [[hip[0] - 4, hip[1] + 1]];
   let angle = -1.75 + 0.75 * m.tail;         // heading: -PI/2 points left of the body; falling lifts it
@@ -781,7 +875,7 @@ function drawMonkey() {
     const [px, py] = tail[i];
     angle += 0.05 + i * 0.055 + 0.07 * Math.sin(travel / 28 - i * 0.7);
     let ny = py + 6 * Math.cos(angle);
-    ny = Math.min(ny, FLOOR - y - 3);
+    if (y <= FLOOR) ny = Math.min(ny, FLOOR - y - 3);
     tail.push([px + 6 * Math.sin(angle), ny]);
   }
   stroke(tail, 8, INK);
@@ -862,12 +956,56 @@ function blip() {
 
 function banana(x, y) {
   ctx.save();
-  ctx.translate(x, y);
-  for (const [width, color] of [[9, '#2a170c'], [6, '#ffd84a']]) {
-    ctx.lineCap = 'round'; ctx.lineWidth = width; ctx.strokeStyle = color;
-    ctx.beginPath(); ctx.arc(0, -7, 11, 0.6, 2.5); ctx.stroke();
-  }
+  ctx.translate(x, y + 2.5 * Math.sin(performance.now() / 220 + x / 40));      // bobbing
+  const halo = ctx.createRadialGradient(0, 0, 4, 0, 0, 21);
+  halo.addColorStop(0, 'rgba(255,250,200,0.85)');
+  halo.addColorStop(1, 'rgba(255,250,200,0)');
+  oval(halo, 0, 0, 21, 21);
+  ctx.rotate(-0.5);
+  const body = () => {                        // fat crescent, tapered at both ends
+    ctx.beginPath();
+    ctx.moveTo(-13, -6);
+    ctx.bezierCurveTo(-9, 10, 8, 12, 14, -3);
+    ctx.bezierCurveTo(7, 3, -4, 2, -9, -8);
+    ctx.closePath();
+  };
+  body();
+  ctx.lineJoin = 'round'; ctx.lineWidth = 3.5; ctx.strokeStyle = '#2a170c'; ctx.stroke();
+  ctx.fillStyle = '#ffe135'; ctx.fill();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#d99a12'; ctx.lineWidth = 1.5;          // ridge along the belly
+  ctx.beginPath(); ctx.moveTo(-9, -1); ctx.quadraticCurveTo(0, 9, 11, 0); ctx.stroke();
+  stroke([[-11, -7], [-13, -12]], 4, '#2a170c');             // stalk
+  stroke([[-11, -7], [-13, -12]], 2, '#7a9a32');
+  oval('#4a3018', 13.5, -2.5, 2, 2);                          // blossom tip
   ctx.restore();
+}
+
+// a chasm with water at the bottom, and its vine
+function gorge(v) {
+  const left = v.x, right = v.x + Vine.GAP, depth = ctx.createLinearGradient(0, FLOOR - 14, 0, HT);
+  depth.addColorStop(0, '#24170f');
+  depth.addColorStop(1, '#07100e');
+  shape(depth, [[left, FLOOR - 14], [right, FLOOR - 14], [right - 12, HT], [left + 12, HT]]);
+  shape('#3f7f8c', [[left + 9, HT - 26], [right - 9, HT - 26], [right - 12, HT], [left + 12, HT]]);
+  for (let i = 30; i < Vine.GAP - 30; i += 64) stroke([[left + i, HT - 17], [left + i + 22, HT - 17]], 2, '#8fc4c8');
+  shape('#4a3324', [[left, FLOOR - 14], [left + 9, FLOOR - 6], [left + 14, HT], [left - 4, HT]]);
+  shape('#4a3324', [[right, FLOOR - 14], [right - 9, FLOOR - 6], [right - 14, HT], [right + 4, HT]]);
+
+  const tip = Vine.end(v), ax = v.anchor, ay = FLOOR - Vine.TOP, ex = tip.x, ey = FLOOR - tip.up;
+  stroke([[ax - 90, ay - 30], [ax + 70, ay - 8]], 13, '#2c2e28');               // the branch it hangs from
+  for (const [dx, dy] of [[-70, -34], [-20, -22], [45, -18], [68, -6]]) oval('#1e362f', ax + dx, ay + dy, 24, 13);
+  stroke([[ax, ay], [ex, ey]], 7, '#2a170c');
+  stroke([[ax, ay], [ex, ey]], 4, '#7a9a32');
+  for (let t = 0.15; t < 0.95; t += 0.16) oval('#5c7a3a', ax + (ex - ax) * t + 6, ay + (ey - ay) * t, 6, 3);
+  if (!v.used) oval('rgba(255,240,170,0.55)', ex, ey, 12, 12);                   // where to grab
+}
+
+// a random pattern, never the same twice running
+function bananaGroup(x, overObstacle) {
+  const names = Object.keys(Bananas.PATTERNS).filter(n => n !== lastPattern && (!overObstacle || Bananas.PATTERNS[n].overObstacle));
+  lastPattern = names[Math.floor(Math.random() * names.length)];
+  bananas.push(...Bananas.pattern(lastPattern, x, speed, Math.random() < 0.5));
 }
 
 function press() {
@@ -880,9 +1018,10 @@ function press() {
   audio.resume();
   if (state === 'over' && performance.now() - overAt < 700) return;      // don't skip the results by accident
   if (state !== 'playing') { reset(); state = 'playing'; }
-  if (y >= FLOOR) { vy = -Jump.VELOCITY; released = false; screech(); }
+  held = true;
+  if (y === FLOOR && !swing && !vines.some(Vine.overGap)) { vy = -Jump.VELOCITY; released = false; screech(); }
 }
-function release() { released = true; }      // letting go early turns the jump into a hop
+function release() { held = false; released = true; }      // letting go early turns the jump into a hop
 
 addEventListener('keydown', e => {
   if (e.code === 'KeyM' && !e.repeat) setMuted(!muted);
@@ -933,8 +1072,13 @@ function results() {
 
 function update(dt) {
   if (state === 'over') return;
-  const pace = state === 'playing' ? speed : 240;
-  travel += pace * dt;
+  const run = state === 'playing' ? speed : 240;
+  const m = { y, vy, released, held, swing, fly };
+  const { dx, impact, grabbed } = Vine.advance(m, vines, dt, run);     // also scrolls the gorges
+  ({ y, vy, released, swing, fly } = m);
+  if (grabbed) screech();
+  const pace = dx / dt;
+  travel += dx;
   for (const l of leaves) {
     l.x = (l.x - (l.v + pace / 3) * dt + W + 20) % (W + 20);
     l.y = (l.y + l.v * dt) % HT;
@@ -943,9 +1087,6 @@ function update(dt) {
   for (const p of puffs) { p.x += (p.vx - pace) * dt; p.y += p.vy * dt; p.vy += 500 * dt; p.life -= dt; }
   puffs = puffs.filter(p => p.life > 0);
 
-  const m = { y, vy, released };
-  const impact = Jump.step(m, dt);
-  y = m.y; vy = m.vy;
   if (impact) {
     for (let i = 0; i < 16; i++) puffs.push({ x: MONKEY_X, y: FLOOR, vx: rand(-140, 140), vy: rand(-150, -30), life: rand(0.2, 0.5) });
   }
@@ -955,29 +1096,40 @@ function update(dt) {
   speed = Math.min(430, speed + 4 * dt);
   score += dt * 10;
   director.update(dt);
+  if (y > FLOOR + 60) gameOver();            // fell into a gorge
+  if (director.event === 'vines' && director.phase === 'event') {
+    gorgeGap -= dx;
+    if (gorgeGap <= 0) {
+      vines.push(Vine.create(SPAWN_X));
+      gorgeGap = Vine.GAP + 330;             // gorge, then a run-up to the next
+    }
+    gap = 330;
+  }
+  vines = vines.filter(v => v.x + Vine.GAP > -20 || v === swing);
+  if (vines.some(v => v.x + Vine.GAP > W - 200)) gap = Math.max(gap, 330);      // clear ground past a gorge
   if (director.event === 'shower' && director.phase === 'event') {
     bananaGap -= speed * dt;
     if (bananaGap <= 0) {
-      bananas.push(...Bananas.arc(SPAWN_X, speed, Math.random() < 0.5, {}));
-      bananaGap = speed * 1.25;
+      bananaGroup(SPAWN_X, false);
+      bananaGap = speed * rand(1.3, 1.8);
     }
-    gap = speed * 1.25;                      // room after the last arc before obstacles return
+    gap = speed * 1.5;                       // room after the last bananas before obstacles return
   }
-  if (director.obstacles) gap -= speed * dt;
+  if (director.obstacles) gap -= dx;
   if (director.obstacles && gap <= 0) {
     const others = Object.keys(KINDS).filter(k => k !== lastKind);      // never the same twice in a row
     lastKind = others[Math.floor(Math.random() * others.length)];
     const o = obstacle(lastKind, SPAWN_X);
     stumps.push(o);
     const rush = director.event === 'rush';
-    if (!rush && Math.random() < 0.35) bananas.push(...Bananas.arc(o.x + o.w / 2, speed, Math.random() < 0.5, {}));
+    if (!rush && Math.random() < 0.35) bananaGroup(o.x + o.w / 2, true);
     gap = rush ? speed * Director.RUSH_GAP : rand(330, 560);
   }
   for (const s of stumps) {
-    s.x -= speed * dt;
+    s.x -= dx;
     if (Jump.hits(y, s)) gameOver();
   }
-  for (const b of bananas) b.x -= speed * dt;
+  for (const b of bananas) b.x -= dx;
   const got = Bananas.collect(bananas, y);
   bananas = got.list.filter(b => b.x > -20);
   if (got.taken) { eaten += got.taken; score += got.points; blip(); }
@@ -1029,6 +1181,7 @@ function draw() {
     if (n === 2) shafts(0.3);
   }
   scroll(4);
+  for (const v of vines) gorge(v);
 
   for (const s of stumps) {
     ctx.save();
@@ -1039,8 +1192,10 @@ function draw() {
   }
 
   const height = (FLOOR - y) / 170;
+  if (y <= FLOOR && !vines.some(Vine.overGap)) {
   ctx.fillStyle = `rgba(30,15,10,${Math.max(0.08, 0.45 - 0.3 * height)})`;
   ctx.beginPath(); ctx.ellipse(MONKEY_X - 4, FLOOR, 26 * Math.max(0.5, 1.1 - 0.4 * height), 6, 0, 0, 7); ctx.fill();
+  }
 
   for (const b of bananas) banana(b.x, FLOOR - b.up);
   drawMonkey();
@@ -1065,11 +1220,15 @@ function draw() {
   ctx.fillText(`Score ${Math.floor(score)}   Best ${best}`, 16, 30);
   if (state === 'playing' && director.banner) {
     ctx.fillStyle = 'rgba(244,240,224,0.92)';
-    ctx.fillRect(W / 2 - 140, 70, 280, 52);
+    ctx.fillRect(W / 2 - 140, 70, 280, director.hint ? 78 : 52);
     ctx.fillStyle = '#a8332c';
     ctx.textAlign = 'center';
     ctx.font = 'bold 26px system-ui';
     ctx.fillText(director.banner, W / 2, 105);
+    if (director.hint) {
+      ctx.fillStyle = '#14241f'; ctx.font = '17px system-ui';
+      ctx.fillText(director.hint, W / 2, 134);
+    }
   }
   if (state === 'ready') {
     ctx.fillStyle = 'rgba(244,240,224,0.88)';        // panel so trees don't hide the text
