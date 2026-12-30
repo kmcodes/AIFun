@@ -16,7 +16,7 @@ turned out kind of pretty.
 - [🌍 `quakesong.py` — listen to the Earth](#-quakesongpy--listen-to-the-earth)
 - [🟩 `wordleish.html` — a Wordle you own](#-wordleishhtml--a-wordle-you-own)
 - [🎵 `sargamle.html` — Wordle for the ears, in sargam](#-sargamlehtml--wordle-for-the-ears-in-sargam)
-- [🌲 `boing-forest.html` — jump the forest](#-boing-foresthtml--jump-the-forest)
+- [🐒 `boing-forest.html` — Monkey Forest](#-boing-foresthtml--monkey-forest)
 - [🖼 gallery](#-gallery)
 - [requirements](#requirements)
 
@@ -257,18 +257,35 @@ unlimited practice tunes. Keys 1–7 play the pads, Enter submits.
 
 ---
 
-## 🌲 `boing-forest.html` — jump the forest
+## 🐒 `boing-forest.html` — Monkey Forest
 
 **[▶ Play it](https://kmcodes.github.io/AIFun/boing-forest.html)**
 
-[![Boing Forest: the ball mid-jump over toadstools, a hedgehog ahead](boing-forest.png)](https://kmcodes.github.io/AIFun/boing-forest.html)
+[![Monkey Forest: the monkey mid-jump over toadstools, a hedgehog ahead](boing-forest.png)](https://kmcodes.github.io/AIFun/boing-forest.html)
 
-A one-button jumping game: a bouncing ball rolls through a parallax forest and
-you hop over stumps, logs, toadstools, rocks and hedgehogs. Press **Space** or
-tap to jump, **M** to mute. The pace picks up as your score climbs.
+A one-button jumping game: a monkey runs through a parallax forest and you hop
+over stumps, logs, toadstools, rocks and hedgehogs. Press **Space** or tap to
+jump, **M** to mute. The pace picks up as your score climbs, and a results
+screen shows your score, best and obstacles cleared.
 
-One static HTML file — the art is embedded and the boing is synthesised with
-WebAudio, so it also works offline straight from disk.
+**How it moves**
+
+- Legs use two-bone inverse kinematics, so planted feet keep pace with the
+  ground while running.
+- Arms swing with the run, throw up on take-off and spread on the way down.
+- Landing drives a damped spring in the hips: the harder the fall, the deeper
+  the crouch.
+
+One static HTML file with the art and sounds embedded, so it also works offline
+straight from disk.
+
+**Sound credit:** the jump hoot is trimmed from
+["Pant-hoot call made by a male chimpanzee"](https://commons.wikimedia.org/wiki/File:Pant-hoot_call_made_by_a_male_chimpanzee.ogg)
+by Pawel Fedurek et al.,
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0) (cut to three short
+hoots, with fades and volume adjusted). The file also embeds CC0 clips from
+["monkey sounds"](https://opengameart.org/content/monkey-sounds) by
+AntumDeluge. The game-over jingle is synthesised with WebAudio.
 
 ---
 
