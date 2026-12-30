@@ -15,6 +15,7 @@
   <button id="mute" type="button"></button>
 </div>
 <script src="assets/sounds.js"></script>
+<script src="assets/scenery.js"></script>
 <script>
 const W = 640, HT = 480, FLOOR = 400, MONKEY_X = 150;
 const GRAVITY = 2400, JUMP = 950;            // pixels per second (squared)
@@ -400,6 +401,10 @@ function press() {
 
 addEventListener('keydown', e => {
   if (e.code === 'KeyM' && !e.repeat) setMuted(!muted);
+  if (e.code === 'KeyB' && !e.repeat) {
+    procedural = !procedural;
+    localStorage.setItem('monkeyScenery', procedural ? 'procedural' : 'classic');
+  }
   if (e.code === 'Space' && e.target !== muteButton) { e.preventDefault(); if (!e.repeat) press(); }
 });
 addEventListener('pointerdown', e => { if (e.target !== muteButton) press(); });
@@ -486,7 +491,11 @@ function update(dt) {
   stumps = stumps.filter(s => s.x + s.w > -10);
 }
 
+// generated forest by default; B switches to the original repeating PNG layers
+let procedural = localStorage.getItem('monkeyScenery') !== 'classic';
+
 function scroll(n) {
+  if (procedural) return Scenery.draw(ctx, n, travel * PARALLAX[n] / 8);
   const im = layers[n];
   if (!im.width) return;
   for (let x = -((travel * PARALLAX[n] / 8) % im.width); x < W; x += im.width) ctx.drawImage(im, x, 0);
@@ -511,6 +520,7 @@ function bloom() {                           // keep only the bright parts, blur
 }
 
 function draw() {
+  Scenery.newFrame();
   ctx.drawImage(sky, 0, 0);
   for (let n = 0; n < 4; n++) {
     scroll(n);

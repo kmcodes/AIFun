@@ -10,4 +10,7 @@ html = html.replace(old, "im.src = ART[name];").replace('<script>\n', '<script>\
 tag = '<script src="assets/sounds.js"></script>'
 assert tag in html
 html = html.replace(tag, '<script>\n' + open('assets/sounds.js').read() + '</script>')
+tag = '<script src="assets/scenery.js"></script>'
+assert tag in html
+html = html.replace(tag, '<script>\n' + open('assets/scenery.js').read() + '</script>')
 open('../boing-forest.html', 'w').write(html)
