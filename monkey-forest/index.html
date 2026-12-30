@@ -16,6 +16,7 @@
 </div>
 <script src="assets/sounds.js"></script>
 <script src="assets/scenery.js"></script>
+<script src="assets/obstacles.js"></script>
 <script>
 const W = 640, HT = 480, FLOOR = 400, MONKEY_X = 150;
 const GRAVITY = 2400, JUMP = 950;            // pixels per second (squared)
@@ -79,7 +80,7 @@ function sprite({ kind, w, h }) {
   const art = blank(...size), out = blank(...size), screen = ctx;
   ctx = art.getContext('2d');
   ctx.translate(PAD, PAD + h);
-  DRAW[kind](w, h);
+  (procedural ? VARIED : DRAW)[kind](w, h);      // B also switches obstacle shapes
   ctx = screen;
   const g = out.getContext('2d');
   const ring = (color, r) => {
@@ -491,7 +492,7 @@ function update(dt) {
   stumps = stumps.filter(s => s.x + s.w > -10);
 }
 
-// generated forest by default; B switches to the original repeating PNG layers
+// generated forest and obstacles by default; B switches to the original art
 let procedural = localStorage.getItem('monkeyScenery') !== 'classic';
 
 function scroll(n) {
