@@ -5,18 +5,24 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 // Run the standalone scripts with drawing and audio disabled.
-function game(blocked = false, touch = false) {
+function game(blocked = false, touch = false, lock = null) {
   const listeners = {};
   const matchMedia = query => ({ matches: touch && query === '(pointer: coarse)',
     addEventListener(type, fn) { listeners[query] = fn; } });
   const addEventListener = (type, fn) => { listeners[type] = fn; };
   const button = { addEventListener() {}, setAttribute() {} };
   const canvas = { getContext() { return {}; } };
+  const full = { hidden: true, contains: target => target === full,
+    addEventListener(type, fn) { this.click = fn; } };
+  const calls = [];
+  const screen = lock ? { orientation: { lock: async to => { calls.push(to); return lock(); } } } : {};
   const context = vm.createContext({
     performance, URLSearchParams, location: { search: '' }, Image: class {},
-    addEventListener, matchMedia, requestAnimationFrame() {},
+    addEventListener, matchMedia, screen, requestAnimationFrame() {},
     document: { addEventListener, createElement: () => canvas,
-      getElementById: id => id === 'mute' ? button : canvas },
+      documentElement: lock ? { requestFullscreen: async () => calls.push('full') } : {},
+      exitFullscreen: async () => calls.push('exit'),
+      getElementById: id => id === 'mute' ? button : id === 'full' ? full : canvas },
     localStorage: { getItem() { if (blocked) throw Error('denied'); }, setItem() { if (blocked) throw Error('full'); } },
     AudioContext: class { createGain() { return { gain: {}, connect() {} }; } resume() {} }
   });
@@ -25,7 +31,7 @@ function game(blocked = false, touch = false) {
   for (const [, code] of html.matchAll(/<script>([\s\S]*?)<\/script>/g))
     run(code.includes('const SOUNDS =') ? 'const SOUNDS = {chimp: []}' : code);
   run('draw = gameOverSound = blip = () => {}');
-  return { run, listeners, button };
+  return { run, listeners, button, full, calls };
 }
 
 test('first frame and repeated timestamps keep animation finite', () => {
@@ -142,4 +148,24 @@ test('turning a phone mid-run pauses; resizing a desktop window does not', () =>
     listeners['(orientation: portrait)']?.();
     assert.equal(run('state'), expected);
   }
+});
+
+test('the full screen button is offered only where the page can turn the screen', () => {
+  assert.ok(game().full.hidden);
+  assert.ok(!game(false, true, () => {}).full.hidden);
+});
+
+test('full screen button goes full screen, then landscape, without starting a run', async () => {
+  const {run, listeners, full, calls} = game(false, true, () => {});
+  listeners.pointerdown({pointerId:1, target:full});
+  assert.equal(run('state'), 'ready');
+  await full.click();
+  assert.deepEqual(calls, ['full', 'landscape']);
+});
+
+test('if the screen refuses to turn, leave full screen and drop the button', async () => {
+  const {full, calls} = game(false, true, () => { throw Error('no'); });
+  await full.click();
+  assert.deepEqual(calls, ['full', 'landscape', 'exit']);
+  assert.ok(full.hidden);
 });

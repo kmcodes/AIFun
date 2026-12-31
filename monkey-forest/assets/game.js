@@ -18,6 +18,19 @@ function setMuted(value) {
 setMuted(muted);
 muteButton.addEventListener('click', () => { setMuted(!muted); muteButton.blur(); });
 
+// Android can turn the screen for a full-screen page, even with rotation locked. iPhones can't.
+const fullButton = document.getElementById('full');
+fullButton.hidden = !(document.documentElement?.requestFullscreen && typeof screen !== 'undefined' && screen.orientation?.lock);
+fullButton.addEventListener('click', async () => {
+  try {
+    await document.documentElement.requestFullscreen();
+    await screen.orientation.lock('landscape');
+  } catch {
+    fullButton.hidden = true;
+    document.exitFullscreen().catch(() => {});
+  }
+});
+
 let state = 'ready', travel = 0, overAt = 0, audio, director, rig;
 let best = Number(readSetting('monkeyBest')) || 0;
 let score, record, cleared, eaten, resultTitle, bonus, bonusTime;
@@ -173,9 +186,9 @@ addEventListener('keydown', e => {
     procedural = !procedural;
     saveSetting('monkeyScenery', procedural ? 'procedural' : 'classic');
   }
-  if (e.code === 'Space' && e.target !== muteButton) { e.preventDefault(); if (!e.repeat) press('Space'); }
+  if (e.code === 'Space' && e.target !== muteButton && e.target !== fullButton) { e.preventDefault(); if (!e.repeat) press('Space'); }
 });
-addEventListener('pointerdown', e => { if (e.target !== muteButton) press(e.pointerId); });
+addEventListener('pointerdown', e => { if (e.target !== muteButton && e.target !== fullButton) press(e.pointerId); });
 addEventListener('keyup', e => { if (e.code === 'Space') release('Space'); });
 for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => release(e.pointerId));
 addEventListener('blur', pause);
