@@ -25,6 +25,7 @@ const WAIT = 4000;
 let readyUntil = 0, juggled = 3;
 fullButton.hidden = !(document.documentElement?.requestFullscreen && typeof screen !== 'undefined' && screen.orientation?.lock);
 fullButton.addEventListener('click', async () => {
+  startAudio();
   try {
     await document.documentElement.requestFullscreen();
     await screen.orientation.lock('landscape');
@@ -114,11 +115,11 @@ function gameOverSound() {                   // a wooden bonk, then three fallin
   note('triangle', 0.76, 0.6, 262, 196, 0.3);        // the last one sags
 }
 
-function blip() {
+function blip(pitch = 1) {
   if (!audio) return;
   const t = audio.currentTime, osc = audio.createOscillator(), gain = audio.createGain();
-  osc.frequency.setValueAtTime(880, t);
-  osc.frequency.exponentialRampToValueAtTime(1320, t + 0.08);
+  osc.frequency.setValueAtTime(880 * pitch, t);
+  osc.frequency.exponentialRampToValueAtTime(1320 * pitch, t + 0.08);
   gain.gain.setValueAtTime(0.18, t);
   gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
   osc.connect(gain).connect(master);
@@ -139,15 +140,26 @@ function jump() {
   screech();
 }
 
-function press(input) {
-  if (activeInput != null || document.hidden) return;
-  if (!audio) {                              // browsers allow sound only after a key or tap
+function startAudio() {                      // browsers allow sound only after a key or tap
+  if (!audio) {
     audio = new AudioContext();
     master = audio.createGain();
     master.gain.value = muted ? 0 : 1;
     master.connect(audio.destination);
   }
   audio.resume();
+}
+
+let beat = 0;
+function tick() {                            // one rising pip for each countdown number
+  const n = Math.ceil((readyUntil - performance.now()) / 1000);
+  if (n > 0 && n !== beat) blip(1 + (4 - n) * 0.2);
+  beat = Math.max(0, n);
+}
+
+function press(input) {
+  if (activeInput != null || document.hidden) return;
+  startAudio();
   if (performance.now() < readyUntil) {      // not playing yet: just more bananas
     juggled = Math.min(12, juggled + 1);
     screech();
@@ -327,6 +339,7 @@ function frame(now) {
     }
   }
   last = now;
+  tick();
   draw();
   requestAnimationFrame(frame);
 }

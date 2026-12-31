@@ -177,15 +177,18 @@ function step(t, mid, rest, lift) {
   return [lerp(mid + x, rest - m.slid, hold), lerp(y, 0, hold)];
 }
 
+const SPLIT = 0.3;                           // how far the far limbs trail the near ones, in strides
+const FAR_ARM = [8, -3], FAR_LEG = [-7, 2];      // far shoulder and hip peek out, as in a three-quarter view
+
 // gallop: hands land one after the other, then the feet half a stride later
 function handTarget(side, shoulder) {        // side 0 is the near arm, 1 the far arm
-  const [x, y] = step((rig.phase + side * 0.14) % 1, shoulder[0] + 10, side ? 12 : 24, 13);
+  const [x, y] = step((rig.phase + side * SPLIT) % 1, shoulder[0] + 10, side ? 12 : 24, 13);
   return [x, y - 4];
 }
 
 function footTarget(side, hip) {             // side 0 is the near leg, 1 the far leg
   const m = rig;
-  const [x, fy] = step((m.phase + 0.5 + side * 0.14) % 1, hip[0] + 1, side ? -24 : -12, 11);
+  const [x, fy] = step((m.phase + 0.5 + side * SPLIT) % 1, hip[0] + 1, side ? -24 : -12, 11);
   // airborne: push off with straight legs, tuck at the top, reach down for the ground
   const ax = bySpeed(vy, side ? -16 : -9, side ? 4 : 13, side ? 2 : 12);
   const ay = bySpeed(vy, side ? 32 : 34, side ? 17 : 19, side ? 29 : 33);
@@ -246,21 +249,23 @@ function drawMonkey() {
   const neck = [hip[0] + up[0] * TORSO, hip[1] + up[1] * TORSO];
   const shoulder = [hip[0] + up[0] * TORSO * 0.82, hip[1] + up[1] * TORSO * 0.82];
 
+  const beside = ([x, y], side, [dx, dy]) => side ? [x + dx * q, y + dy * q] : [x, y];
   const leg = side => {
-    const [knee, foot] = reach(hip, footTarget(side, hip), THIGH, SHIN, -1);
-    return [hip, knee, foot];
+    const root = beside(hip, side, FAR_LEG);
+    const [knee, foot] = reach(root, footTarget(side, root), THIGH, SHIN, -1);
+    return [root, knee, foot];
   };
   const arm = (angles, far) => {
-    const [a, e] = angles;
-    let elbow = [shoulder[0] + UPPER * Math.sin(a), shoulder[1] + UPPER * Math.cos(a)];
+    const [a, e] = angles, root = beside(shoulder, far, FAR_ARM);
+    let elbow = [root[0] + UPPER * Math.sin(a), root[1] + UPPER * Math.cos(a)];
     let hand = [elbow[0] + FORE * Math.sin(a + e), elbow[1] + FORE * Math.cos(a + e)];
     const floor = y > FLOOR ? 999 : FLOOR - y - 2;      // ground height as seen from the monkey (none in a gorge)
-    if (hand[1] > floor) [elbow, hand] = reach(shoulder, [hand[0], floor], UPPER, FORE, 1);
+    if (hand[1] > floor) [elbow, hand] = reach(root, [hand[0], floor], UPPER, FORE, 1);
     const long = lerp(1, 1.14, q);           // arms outreach the legs when walking on them
-    const [down, planted] = reach(shoulder, handTarget(far ? 1 : 0, shoulder), UPPER * long, FORE * long, 1);
+    const [down, planted] = reach(root, handTarget(far ? 1 : 0, root), UPPER * long, FORE * long, 1);
     elbow = [lerp(elbow[0], down[0], q), lerp(elbow[1], down[1], q)];
     hand = [lerp(hand[0], planted[0], q), lerp(hand[1], planted[1], q)];
-    limb([shoulder, elbow, hand], 7, far ? FUR_FAR : FUR, far ? SKIN_FAR : SKIN);
+    limb([root, elbow, hand], 7, far ? FUR_FAR : FUR, far ? SKIN_FAR : SKIN);
     if (q > 0.5) knuckles(hand, far ? SKIN_FAR : SKIN);
     if (!far) oval(FUR, shoulder[0], shoulder[1], 5.5, 5.5);      // no seam where the arm joins
   };
@@ -411,23 +416,44 @@ const KEEP_PLAYING = 'Keep playing: more surprises await!';
 
 const WAITING = ['Peeling bananas…', 'Untangling vines…', 'Waking the hedgehogs…'];
 
-// a countdown over a juggle of bananas, all low enough to clear the system notice
+// a countdown in the middle of a juggle of bananas
+const BEATS = ['#ffdf74', '#ffab5c', '#ff7a6b', '#b6e86a'];
 function getReady() {
-  const now = performance.now(), left = readyUntil - now;
-  ctx.fillStyle = 'rgba(10,20,17,0.6)';
+  const now = performance.now(), left = readyUntil - now, n = Math.ceil(left / 1000);
+  const fresh = (left % 1000) / 1000;              // 1 as a number lands, falling to 0
+  const color = BEATS[(n - 1) % BEATS.length], x = W / 2, y = HT / 2;
+  ctx.fillStyle = 'rgba(10,20,17,0.65)';
   ctx.fillRect(0, 0, W, HT);
-  for (let i = 0; i < juggled; i++) {
-    const a = now / 450 + i * 2 * Math.PI / juggled;
-    banana(W / 2 + 190 * Math.cos(a), 265 + 90 * Math.sin(a));
+
+  ctx.save();                                       // sunburst turning behind the number
+  ctx.translate(x, y); ctx.rotate(now / 1500);
+  ctx.globalAlpha = 0.18 + 0.2 * fresh;
+  for (let i = 0; i < 12; i++) {
+    ctx.rotate(Math.PI / 6);
+    shape(color, [[0, 0], [420, -55], [420, 55]]);
   }
+  ctx.restore();
+  ctx.strokeStyle = color; ctx.lineWidth = 2 + 10 * fresh;      // shock ring on every beat
+  ctx.beginPath(); ctx.arc(x, y, 75 + 110 * (1 - fresh), 0, 7); ctx.stroke();
+
+  for (let i = 0; i < juggled; i++) {
+    const a = now / 350 + i * 2 * Math.PI / juggled;
+    banana(x + 235 * Math.cos(a), y + 130 * Math.sin(a));
+  }
+
   ctx.textAlign = 'center';
-  const write = (text, y, size, color) => {
-    ctx.font = `bold ${size}px system-ui`; ctx.fillStyle = color; ctx.fillText(text, W / 2, y);
+  ctx.textBaseline = 'middle';
+  const write = (text, ty, size, fill) => {
+    ctx.font = `bold ${size}px system-ui`;
+    ctx.lineWidth = size / 7; ctx.lineJoin = 'round'; ctx.strokeStyle = '#2a170c';
+    ctx.strokeText(text, x, ty);
+    ctx.fillStyle = fill; ctx.fillText(text, x, ty);
   };
-  write('Get ready…', 230, 30, '#f4f0e0');
-  write(Math.ceil(left / 1000), 305, 68 + 14 * (left % 1000) / 1000, '#ffdf74');    // each number lands with a pop
-  write(WAITING[Math.floor((WAIT - left) / 1400) % WAITING.length], 395, 20, '#f4f0e0');
-  write('Tap to juggle more!', 430, 17, '#ffdf74');
+  write(n, y, Math.round(130 + 90 * fresh ** 3), color);           // slams in big, then settles
+  write('Get ready!', 70, 40, '#f4f0e0');
+  write(WAITING[Math.floor((WAIT - left) / 1400) % WAITING.length], 402, 20, '#f4f0e0');
+  write('Tap to juggle more!', 436, 18, '#ffdf74');
+  ctx.textBaseline = 'alphabetic';
 }
 
 function results() {
