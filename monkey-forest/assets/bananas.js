@@ -51,16 +51,16 @@ const Bananas = (() => {
 
   // bananas still out there, plus what was just picked up. Taking a whole group earns a bonus.
   function collect(list, y) {
-    let points = 0, taken = 0;
+    let points = 0, taken = 0, bonus = 0;
     const left = list.filter(b => {
       const near = [[0, 20, 15], [8, 43, 13]].some(([cx, up, r]) =>
         Math.hypot(b.x - J.X - cx, J.FLOOR - b.up - (y - up)) < r + REACH);
       if (!near) return true;
       taken++; points += EACH;
-      if (++b.group.taken === b.group.size && b.group.size > 1) points += b.group.size * EACH;
+      if (++b.group.taken === b.group.size && b.group.size > 1) bonus += b.group.size * EACH;
       return false;
     });
-    return { list: left, points, taken };
+    return { list: left, points: points + bonus, bonus, taken };
   }
 
   return { PATTERNS, pattern, rise, collect };

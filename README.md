@@ -265,8 +265,9 @@ unlimited practice tunes. Keys 1–7 play the pads, Enter submits.
 
 A one-button jumping game: a monkey runs through a parallax forest and you hop
 over stumps, logs, toadstools, rocks and hedgehogs. Press **Space** or tap to
-jump, **M** to mute. The pace picks up as your score climbs, and a results
-screen shows your score, best and obstacles cleared.
+jump and hold for more height. Use **M** to mute and **B** to change the forest.
+Tap or press **Space** to resume after switching tabs. Collect a whole banana
+group for double points. The pace picks up over time.
 
 **How it moves**
 
@@ -279,8 +280,9 @@ screen shows your score, best and obstacles cleared.
 One static HTML file with the art and sounds embedded, so it also works offline
 straight from disk.
 
-**Editing it:** the source is in [`monkey-forest/`](monkey-forest/). Change
-`index.html` there, then rebuild the single file:
+**Editing it:** the source is in [`monkey-forest/`](monkey-forest/). See
+[review notes and testing instructions](monkey-forest/NOTES.md). Edit
+`assets/game.js` for gameplay or `assets/render.js` for drawing, then rebuild:
 
 ```bash
 python3 monkey-forest/bundle.py   # writes boing-forest.html

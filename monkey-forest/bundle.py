@@ -1,17 +1,25 @@
 """Pack index.html and its art into one shareable file: ../boing-forest.html."""
-import base64, os
-os.chdir(os.path.dirname(os.path.abspath(__file__)))
-html = open('index.html').read()
-old = "im.src = `assets/${name}.png`;"
-assert old in html
-data = ',\n'.join(f"  '{f[:-4]}': 'data:image/png;base64,{base64.b64encode(open('assets/' + f, 'rb').read()).decode()}'"
-                  for f in sorted(os.listdir('assets')) if f.endswith('.png'))
-html = html.replace(old, "im.src = ART[name];").replace('<script>\n', '<script>\nconst ART = {\n' + data + '\n};', 1)
-tag = '<script src="assets/sounds.js"></script>'
-assert tag in html
-html = html.replace(tag, '<script>\n' + open('assets/sounds.js').read() + '</script>')
-for name in ('scenery', 'obstacles', 'jump', 'bananas', 'vine', 'director'):
-    tag = f'<script src="assets/{name}.js"></script>'
-    assert tag in html
-    html = html.replace(tag, '<script>\n' + open(f'assets/{name}.js').read() + '</script>')
-open('../boing-forest.html', 'w').write(html)
+import base64
+import re
+from pathlib import Path
+
+root = Path(__file__).resolve().parent
+html = (root / 'index.html').read_text()
+
+
+def inline(match):
+    source = (root / match[1]).read_text()
+    if match[1] == 'assets/render.js':
+        old = "im.src = `assets/${name}.png`;"
+        assert old in source
+        data = ',\n'.join(
+            f"  '{p.stem}': 'data:image/png;base64,{base64.b64encode(p.read_bytes()).decode()}'"
+            for p in sorted((root / 'assets').glob('*.png'))
+        )
+        source = 'const ART = {\n' + data + '\n};\n' + source.replace(old, 'im.src = ART[name];')
+    return '<script>\n' + source + '</script>'
+
+
+html = re.sub(r'<script src="(assets/\w+\.js)"></script>', inline, html)
+assert '<script src=' not in html
+(root.parent / 'boing-forest.html').write_text(html)
