@@ -188,7 +188,7 @@ const THIGH = 18, SHIN = 18, UPPER = 19, FORE = 19, TORSO = 22;
 const STRIDE = 90, DUTY = 0.3;               // ground covered per run cycle; share of it each foot is planted
 
 function newRig() {
-  return { phase: 0, air: 0, crouch: 0, crouchV: 0, lean: 0.55, since: 9, slid: 0,
+  return { phase: 0, quad: 1, air: 0, crouch: 0, crouchV: 0, lean: 1.2, since: 9, slid: 0,
                         near: [0.2, 0.6], far: [-0.2, 0.6], tail: 0, tailV: 0, blink: 0 };
 }
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -216,8 +216,8 @@ function animate(dt, pace, impact) {
   m.tail += m.tailV * dt;
 
   const ease = rate => 1 - Math.exp(-rate * dt);
-  const stride = Math.sin(2 * Math.PI * m.phase);
-  const landing = grounded ? 1 - smooth((m.since - 0.1) / 0.2) : 0;
+  m.quad += ((grounded && !swing ? 1 : 0) - m.quad) * ease(16);       // 1: on all fours
+  const pitch = Math.sin(2 * Math.PI * m.phase);      // the gallop rocks the body once a stride
   let near, far, lean;
   if (swing) {                               // hanging: both arms straight up
     near = [3.0, 0.1]; far = [2.85, 0.15];
@@ -227,9 +227,8 @@ function animate(dt, pace, impact) {
     far = [bySpeed(vy, 2.5, -1.9, -1.4), bySpeed(vy, 0.3, 0.6, 0.3)];
     lean = bySpeed(vy, 0.2, 0.45, 0.3);
   } else {
-    near = [lerp(0.15 - 0.9 * stride, 0.55, landing), lerp(0.8, 0.25, landing)];
-    far = [lerp(0.15 + 0.9 * stride, 0.3, landing), lerp(0.8, 0.25, landing)];
-    lean = lerp(0.6, 0.45, landing) + Math.max(0, m.crouch) * 0.035;
+    near = [0.4, 0.5]; far = [0.2, 0.5];       // the hands are planted in drawMonkey
+    lean = 1.2 + 0.09 * pitch + Math.max(0, m.crouch) * 0.01;
   }
   for (const [limb, aim] of [[m.near, near], [m.far, far]])
     for (let i = 0; i < 2; i++) limb[i] += (aim[i] - limb[i]) * ease(18);
@@ -245,13 +244,25 @@ function reach(root, target, a, b, bend) {
           [root[0] + d * Math.cos(aim), root[1] + d * Math.sin(aim)]];
 }
 
-function footTarget(side, hip) {             // side 0 is the near leg, 1 the far leg
-  const m = rig, t = (m.phase + side * 0.5) % 1, half = STRIDE * DUTY / 2;
+// one paw over a stride: rest is where it lands, mid the centre of its run, t its place in the cycle
+function step(t, mid, rest, lift) {
+  const m = rig, half = STRIDE * DUTY / 2;
   // planted: slides back exactly as fast as the ground; swinging: lifts and comes forward
-  let x = t < DUTY ? half - t * STRIDE : lerp(-half, half, smooth((t - DUTY) / (1 - DUTY)));
-  let fy = t < DUTY ? 0 : -13 * Math.sin(Math.PI * (t - DUTY) / (1 - DUTY));
-  const hold = 1 - smooth((m.since - 0.09) / 0.1);          // just landed: both feet stay where they hit
-  x = lerp(x, (side ? -7 : 13) - m.slid, hold); fy = lerp(fy, 0, hold);
+  const x = t < DUTY ? half - t * STRIDE : lerp(-half, half, smooth((t - DUTY) / (1 - DUTY)));
+  const y = t < DUTY ? 0 : -lift * Math.sin(Math.PI * (t - DUTY) / (1 - DUTY));
+  const hold = 1 - smooth((m.since - 0.09) / 0.1);          // just landed: paws stay where they hit
+  return [lerp(mid + x, rest - m.slid, hold), lerp(y, 0, hold)];
+}
+
+// gallop: hands land one after the other, then the feet half a stride later
+function handTarget(side, shoulder) {        // side 0 is the near arm, 1 the far arm
+  const [x, y] = step((rig.phase + side * 0.14) % 1, shoulder[0] + 10, side ? 12 : 24, 13);
+  return [x, y - 4];
+}
+
+function footTarget(side, hip) {             // side 0 is the near leg, 1 the far leg
+  const m = rig;
+  const [x, fy] = step((m.phase + 0.5 + side * 0.14) % 1, hip[0] + 1, side ? -24 : -12, 11);
   // airborne: push off with straight legs, tuck at the top, reach down for the ground
   const ax = bySpeed(vy, side ? -16 : -9, side ? 4 : 13, side ? 2 : 12);
   const ay = bySpeed(vy, side ? 32 : 34, side ? 17 : 19, side ? 29 : 33);
@@ -296,10 +307,18 @@ function paw([x, y], skin) {
   oval(skin, x + 3, y - 1.5, 6.5, 3.4);
 }
 
+// a curled fist, resting on the backs of the fingers
+function knuckles([x, y], skin) {
+  oval(INK, x + 1.5, y + 0.5, 6.8, 5.2);
+  oval(skin, x + 1.5, y + 0.5, 5.3, 3.7);
+  for (const dx of [1, 4]) stroke([[x + dx, y + 1.5], [x + dx, y + 4]], 1, INK);
+}
+
 function drawMonkey() {
   const m = rig, grounded = y === FLOOR;
-  const bob = grounded ? 2 * Math.cos(4 * Math.PI * m.phase) * smooth((m.since - 0.15) / 0.2) : 0;
-  const hip = [-4, -30 + Math.max(-4, Math.min(17, m.crouch)) + bob];
+  const q = m.quad;
+  const bob = grounded ? 2.5 * Math.sin(2 * Math.PI * m.phase) * smooth((m.since - 0.15) / 0.2) : 0;
+  const hip = [lerp(-4, -18, q), lerp(-30, -27, q) + Math.max(-4, Math.min(17, m.crouch)) * (1 - 0.5 * q) + bob];
   const up = [Math.sin(m.lean), -Math.cos(m.lean)];
   const neck = [hip[0] + up[0] * TORSO, hip[1] + up[1] * TORSO];
   const shoulder = [hip[0] + up[0] * TORSO * 0.82, hip[1] + up[1] * TORSO * 0.82];
@@ -314,7 +333,12 @@ function drawMonkey() {
     let hand = [elbow[0] + FORE * Math.sin(a + e), elbow[1] + FORE * Math.cos(a + e)];
     const floor = y > FLOOR ? 999 : FLOOR - y - 2;      // ground height as seen from the monkey (none in a gorge)
     if (hand[1] > floor) [elbow, hand] = reach(shoulder, [hand[0], floor], UPPER, FORE, 1);
+    const long = lerp(1, 1.14, q);           // arms outreach the legs when walking on them
+    const [down, planted] = reach(shoulder, handTarget(far ? 1 : 0, shoulder), UPPER * long, FORE * long, 1);
+    elbow = [lerp(elbow[0], down[0], q), lerp(elbow[1], down[1], q)];
+    hand = [lerp(hand[0], planted[0], q), lerp(hand[1], planted[1], q)];
     limb([shoulder, elbow, hand], 7, far ? FUR_FAR : FUR, far ? SKIN_FAR : SKIN);
+    if (q > 0.5) knuckles(hand, far ? SKIN_FAR : SKIN);
     if (!far) oval(FUR, shoulder[0], shoulder[1], 5.5, 5.5);      // no seam where the arm joins
   };
 
@@ -346,14 +370,15 @@ function drawMonkey() {
   stroke([hip, neck], 25, INK);
   legShape(front, 1.5, INK);
   stroke([hip, neck], 22, FUR);
-  stroke([[hip[0] + up[0] * 7 + 4, hip[1] + up[1] * 7 + 1], [shoulder[0] + 4, shoulder[1] + 2]], 10, SKIN);
+  const belly = [-up[1] * 4.5, up[0] * 4.5];       // square to the spine, on the underside
+  stroke([[hip[0] + up[0] * 7 + belly[0], hip[1] + up[1] * 7 + belly[1]], [shoulder[0] + belly[0], shoulder[1] + belly[1]]], 10, SKIN);
   legShape(front, 0, FUR);
   const [h0, knee] = front, along = Math.atan2(knee[1] - h0[1], knee[0] - h0[0]);
   ctx.strokeStyle = 'rgba(42,23,12,0.3)'; ctx.lineWidth = 1.6;     // soft crease round the haunch
   ctx.beginPath(); ctx.arc(h0[0], h0[1], 9, along - 1.5, along + 0.3); ctx.stroke();
   paw(front[2], SKIN);
 
-  const hx = neck[0] + 4, hy = neck[1] - 9 + Math.max(0, m.crouch) * 0.2;
+  const hx = neck[0] + lerp(4, 8, q), hy = neck[1] - lerp(9, 8, q) + Math.max(0, m.crouch) * 0.2;
   oval(INK, hx - 12, hy - 1, 7.5, 7.5);       // back ear
   oval(FUR, hx - 12, hy - 1, 6, 6);
   oval(SKIN, hx - 12, hy - 1, 3.2, 3.2);
@@ -374,7 +399,7 @@ function drawMonkey() {
   stroke([[hx - 3, hy - 12], [hx, hy - 18], [hx + 2, hy - 13], [hx + 6, hy - 16]], 2.2, FUR);
 
   arm(m.near, false);
-  stroke([[neck[0] + 9, neck[1] - 16], [neck[0] + 13, neck[1] - 8]], 1.6, 'rgba(255,214,140,0.7)');
+  stroke([[hx + 5, hy - 7], [hx + 9, hy + 1]], 1.6, 'rgba(255,214,140,0.7)');
   ctx.restore();
 }
 
@@ -436,6 +461,34 @@ function banana(x, y) {
   ctx.restore();
 }
 
+// the net of light on the water: a squashed grid of points that wander, joined by sagging lines
+function caustics(left, right, top) {
+  const t = performance.now() / 1000, dx = 19, dy = 9;
+  const node = (i, j) => [left + i * dx + (j % 2) * dx * 0.3 + 8 * Math.sin(t * 1.3 + i * 2.1 + j * 1.7),
+                          top + j * dy + 3.5 * Math.sin(t * 1.7 + i * 1.3 - j * 2.3)];
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(left, top); ctx.lineTo(right, top); ctx.lineTo(right - 3, HT); ctx.lineTo(left + 3, HT);
+  ctx.clip();
+  ctx.beginPath();
+  for (let j = 0; j <= 4; j++)
+    for (let i = -1; i <= (right - left) / dx + 1; i++) {
+      const a = node(i, j);
+      // every row is linked along; only alternate points link down, which leaves six-sided cells
+      for (const b of [node(i + 1, j), (i + j) % 2 ? null : node(i, j + 1)]) {
+        if (!b) continue;
+        ctx.moveTo(...a);
+        ctx.quadraticCurveTo((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 3, ...b);
+      }
+    }
+  ctx.globalCompositeOperation = 'screen';
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(150,230,225,0.12)'; ctx.lineWidth = 4; ctx.stroke();      // soft halo
+  ctx.strokeStyle = 'rgba(205,255,240,0.34)'; ctx.lineWidth = 1.2; ctx.stroke();    // bright core
+  ctx.restore();
+  stroke([[left + 2, top + 1], [right - 2, top + 1]], 1.5, 'rgba(190,235,235,0.6)');     // waterline
+}
+
 // a chasm with water at the bottom, and its vine
 function gorge(v) {
   const left = v.x, right = v.x + Vine.GAP, depth = ctx.createLinearGradient(0, FLOOR - 14, 0, HT);
@@ -443,7 +496,7 @@ function gorge(v) {
   depth.addColorStop(1, '#07100e');
   shape(depth, [[left, FLOOR - 14], [right, FLOOR - 14], [right - 12, HT], [left + 12, HT]]);
   shape('#3f7f8c', [[left + 9, HT - 26], [right - 9, HT - 26], [right - 12, HT], [left + 12, HT]]);
-  for (let i = 30; i < Vine.GAP - 30; i += 64) stroke([[left + i, HT - 17], [left + i + 22, HT - 17]], 2, '#8fc4c8');
+  caustics(left + 9, right - 9, HT - 26);
   shape('#4a3324', [[left, FLOOR - 14], [left + 9, FLOOR - 6], [left + 14, HT], [left - 4, HT]]);
   shape('#4a3324', [[right, FLOOR - 14], [right - 9, FLOOR - 6], [right - 14, HT], [right + 4, HT]]);
 
@@ -453,7 +506,7 @@ function gorge(v) {
   stroke([[ax, ay], [ex, ey]], 7, '#2a170c');
   stroke([[ax, ay], [ex, ey]], 4, '#7a9a32');
   for (let t = 0.15; t < 0.95; t += 0.16) oval('#5c7a3a', ax + (ex - ax) * t + 6, ay + (ey - ay) * t, 6, 3);
-  if (!v.used) oval('rgba(255,240,170,0.55)', ex, ey, 12, 12);                   // where to grab
+  if (!v.used) oval(`rgba(255,240,170,${0.35 + 0.2 * Math.sin(performance.now() / 150)})`, ex, ey, 26, 26);                   // where to grab
 }
 
 // a random pattern, never the same twice running
@@ -474,7 +527,7 @@ function press() {
   if (state === 'over' && performance.now() - overAt < 700) return;      // don't skip the results by accident
   if (state !== 'playing') { reset(); state = 'playing'; }
   held = true;
-  if (y === FLOOR && !swing && !vines.some(Vine.overGap)) { vy = -Jump.VELOCITY; released = false; screech(); }
+  if (Vine.canJump({ y, swing, fly }, vines)) { vy = -Jump.VELOCITY; released = false; screech(); }
 }
 function release() { held = false; released = true; }      // letting go early turns the jump into a hop
 

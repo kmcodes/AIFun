@@ -61,3 +61,5 @@ Hop height, banana drawing and sound, banner style and exact timings, all tuned 
 - Bananas: a proper banana shape with a glow, and six patterns, never the same twice running.
 - `?event=vines`, `?event=shower` or `?event=rush` starts that event at once, for trying it out.
 - Not built yet: the canopy route.
+- Made forgiving after play-testing: bigger grab reach, any release on the upswing gets across
+  (flight is boosted if it would fall short), and a jump just past the edge still counts.

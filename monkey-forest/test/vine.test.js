@@ -34,7 +34,7 @@ for (const speed of [240, 335, 430]) {
     assert.ok(grabs.length >= 8, `only ${grabs.length} frames to take off from`);
     for (const jump of grabs) {
       const good = RELEASES.filter(letGo => cross({ speed, jump, letGo }).crossed);
-      assert.ok(good.length >= 12, `jump ${jump}: only ${good.length} frames to let go`);
+      assert.ok(good.length >= 27, `jump ${jump}: only ${good.length} frames to let go`);
     }
   });
 
@@ -44,3 +44,32 @@ for (const speed of [240, 335, 430]) {
     assert.ok(!cross({ speed, jump, letGo: DT }).crossed);
   });
 }
+
+const fresh = () => ({ y: Jump.FLOOR, vy: 0, released: false, held: false, swing: null, fly: null });
+
+// tap a hop, then press again and hold a little later
+function lateGrab(speed, ahead, delay) {
+  const m = fresh(), v = Vine.create(Jump.X + ahead);
+  m.vy = -Jump.VELOCITY; m.released = true;
+  for (let f = 0; f < frames(1); f++) {
+    if (f === frames(delay)) m.held = true;
+    if (Vine.advance(m, [v], DT, speed).grabbed) return true;
+  }
+  return false;
+}
+
+test('the vine can be caught with a sloppy press', () => {
+  for (const speed of [240, 335, 430]) {
+    const ahead = Array.from({ length: 61 }, (_, i) => i * 5).filter(a => lateGrab(speed, a, 0.25));
+    assert.ok(ahead.length * 5 / speed >= 0.55, `${speed}: ${(ahead.length * 5 / speed).toFixed(2)} s of take-offs`);
+  }
+});
+
+test('a press just past the edge still jumps, but not once well over the gorge', () => {
+  const m = fresh(), v = Vine.create(Jump.X - 20);
+  Vine.advance(m, [v], DT, 240);
+  assert.ok(m.y > Jump.FLOOR && Vine.canJump(m, [v]), 'just past the edge');
+  assert.ok(!Vine.canJump(m, [Vine.create(Jump.X - 60)]), 'too far out');
+  assert.ok(Vine.canJump(fresh(), []), 'on the ground');
+  assert.ok(!Vine.canJump({ ...fresh(), y: 300 }, []), 'in the air');
+});

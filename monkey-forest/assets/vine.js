@@ -3,13 +3,23 @@ const Vine = (() => {
   const J = typeof module !== 'undefined' ? require('./jump.js') : Jump;
   const LENGTH = 230, TOP = 330;             // vine length; height of its anchor above the ground
   const START = -0.75, END = 1.0;            // radians from straight down: where it waits, how far it swings
-  const HANG = 80, GRIP = 50;                // hands above feet; how close the hands must come
+  const HANG = 80, GRIP = 90;                // hands above feet; how close the hands must come
   const GAP = 390;                           // wider than the longest jump
   const LEAD = LENGTH * Math.sin(-START) - 20;       // anchor, measured from the near edge
 
   const create = x => ({ x, anchor: x + LEAD, angle: START, used: false });
   const end = v => ({ x: v.anchor + LENGTH * Math.sin(v.angle), up: TOP - LENGTH * Math.cos(v.angle) });
   const overGap = v => v.x < J.X && J.X < v.x + GAP;
+
+  const EDGE = 30;                           // how far past the edge a late jump still counts
+  const canJump = (m, vines) => !m.swing && !m.fly && (m.y === J.FLOOR ? !vines.some(overGap)
+    : m.y > J.FLOOR && m.y < J.FLOOR + 30 && vines.some(v => overGap(v) && J.X - v.x <= EDGE));
+
+  // speed needed to land beyond the far edge, from this height and upward speed
+  function reachSpeed(v, height, up) {
+    const air = (up + Math.sqrt(up * up + 2 * J.GRAVITY * height)) / J.GRAVITY;
+    return (v.x + GAP + 30 - J.X) / air;
+  }
 
   // one frame for the runner: m = { y, vy, released, held, swing, fly }
   function advance(m, vines, dt, speed) {
@@ -27,6 +37,8 @@ const Vine = (() => {
         const speedAlong = LENGTH * rate;
         m.fly = speedAlong * Math.cos(v.angle);
         m.vy = -speedAlong * Math.sin(v.angle);
+        // forgiveness: any release on the upswing makes it across; hanging on to the top does not
+        if (!m.held && v.angle > 0 && v.angle < END) m.fly = Math.max(m.fly, reachSpeed(v, J.FLOOR - m.y, -m.vy));
         m.released = false; m.swing = null;
       }
     } else {
@@ -50,6 +62,6 @@ const Vine = (() => {
     return { dx, impact, grabbed };
   }
 
-  return { LENGTH, TOP, GAP, HANG, create, end, overGap, advance };
+  return { LENGTH, TOP, GAP, HANG, create, end, overGap, canJump, advance };
 })();
 if (typeof module !== 'undefined') module.exports = Vine;
