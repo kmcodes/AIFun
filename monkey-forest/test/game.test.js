@@ -5,14 +5,16 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 // Run the standalone scripts with drawing and audio disabled.
-function game(blocked = false) {
+function game(blocked = false, touch = false) {
   const listeners = {};
+  const matchMedia = query => ({ matches: touch && query === '(pointer: coarse)',
+    addEventListener(type, fn) { listeners[query] = fn; } });
   const addEventListener = (type, fn) => { listeners[type] = fn; };
   const button = { addEventListener() {}, setAttribute() {} };
   const canvas = { getContext() { return {}; } };
   const context = vm.createContext({
     performance, URLSearchParams, location: { search: '' }, Image: class {},
-    addEventListener, requestAnimationFrame() {},
+    addEventListener, matchMedia, requestAnimationFrame() {},
     document: { addEventListener, createElement: () => canvas,
       getElementById: id => id === 'mute' ? button : canvas },
     localStorage: { getItem() { if (blocked) throw Error('denied'); }, setItem() { if (blocked) throw Error('full'); } },
@@ -131,4 +133,13 @@ test('the card waits until the monkey has landed', () => {
   const {run} = game();
   run(`y=FLOOR-100; ${vineAhead}`);
   assert.equal(run('state'), 'playing');
+});
+
+test('turning a phone mid-run pauses; resizing a desktop window does not', () => {
+  for (const [touch, expected] of [[true, 'paused'], [false, 'playing']]) {
+    const {run, listeners} = game(false, touch);
+    run('state="playing"');
+    listeners['(orientation: portrait)']?.();
+    assert.equal(run('state'), expected);
+  }
 });

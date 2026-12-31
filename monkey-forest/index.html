@@ -5,11 +5,19 @@
 <title>Monkey Forest</title>
 <style>
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #14241f; }
-  #stage { position: relative; width: min(100vw, 133.33vh); }
+  #stage { position: relative; width: min(100vw, 133.33vh); width: min(100vw, 133.33dvh); }   /* dvh: clear of phone toolbars */
+  body { min-height: 100dvh; }
+  #rotate { display: none; position: fixed; inset: 0 8px auto; height: calc(50dvh - 37.5vw);    /* the space above the game */
+            margin: 0; flex-direction: column; justify-content: center; text-align: center; color: #ffdf74; font: bold 18px system-ui; }
+  #rotate small { margin-top: 8px; color: #f4f0e0; font: 14px system-ui; }
+  #rotate span { display: block; font-size: 44px; animation: turn 2s ease-in-out infinite; }
+  @keyframes turn { 0%, 20% { transform: rotate(0); } 70%, 100% { transform: rotate(-90deg); } }
+  @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex; } }
   canvas { display: block; width: 100%; aspect-ratio: 4 / 3; touch-action: none; }
   #mute { position: absolute; top: 8px; right: 8px; padding: 6px 12px; border: 0; border-radius: 6px;
           background: rgba(20, 36, 31, 0.75); color: #f4f0e0; font: 14px system-ui; cursor: pointer; }
 </style>
+<p id="rotate"><span aria-hidden="true">&#128241;</span>Turn your phone sideways<br>for a much bigger forest!<small>Not turning? Switch off rotation lock,<br>or just play upright.</small></p>
 <div id="stage">
   <canvas id="game" width="640" height="480"></canvas>
   <button id="mute" type="button"></button>

@@ -9,8 +9,8 @@ const glowCtx = glow.getContext('2d');
 
 const load = name => { const im = new Image(); im.src = `assets/${name}.png`; return im; };
 const sky = load('sky'), beams = load('beams');
-const layers = [0, 1, 2, 3, 4, 5].map(n => load('layer' + n));
-const PARALLAX = [1, 2, 3, 5, 8, 11];        // layer 4 is the ground, layer 5 the front ferns
+const layers = [0, 1, 2, 3, 4].map(n => load('layer' + n));
+const PARALLAX = [1, 2, 3, 5, 8];            // layer 4 is the ground
 const MIST = [[210, 350, 150], [240, 370, 125], [270, 385, 100], [300, 392, 55]];
 
 const PAD = 16;                              // room round a sprite for roots, outline and shadow
@@ -407,6 +407,8 @@ function credit() {
   ctx.fillText('Chimp call: P. Fedurek et al., CC BY 4.0 (trimmed)', W - 8, HT - 8);
 }
 
+const KEEP_PLAYING = 'Keep playing: more surprises await!';
+
 function results() {
   const write = (text, y, size, color = '#14241f') => {
     ctx.font = `bold ${size}px system-ui`; ctx.fillStyle = color; ctx.fillText(text, W / 2, y);
@@ -414,7 +416,7 @@ function results() {
   ctx.fillStyle = 'rgba(10,20,17,0.6)';
   ctx.fillRect(0, 0, W, HT);
   ctx.fillStyle = '#f4f0e0';
-  ctx.fillRect(W / 2 - 170, 70, 340, 310);
+  ctx.fillRect(W / 2 - 170, 70, 340, 340);
   ctx.textAlign = 'center';
   write(resultTitle, 122, 34);
   write('FINAL SCORE', 160, 14, '#6b6f5c');
@@ -423,7 +425,8 @@ function results() {
   else write(`Best ${best}`, 254, 18, '#6b6f5c');
   write(`Obstacles cleared: ${cleared}`, 292, 20);
   write(`Bananas: ${eaten}`, 318, 20);
-  if (performance.now() - overAt >= 700) write('Press Space or tap to play again', 356, 17, '#6b6f5c');
+  write(KEEP_PLAYING, 352, 16, '#a8332c');
+  if (performance.now() - overAt >= 700) write('Press Space or tap to play again', 388, 17, '#6b6f5c');
   credit();
 }
 
@@ -492,7 +495,6 @@ function draw() {
     ctx.fillStyle = '#c4803a';
     ctx.beginPath(); ctx.ellipse(l.x, l.y, 5, 2.5, l.a, 0, 7); ctx.fill();
   }
-  scroll(5);
   shafts(0.05);
   bloom();
 
@@ -537,7 +539,7 @@ function draw() {
   if (state === 'help') vineHowTo();
   if (state === 'ready') {
     ctx.fillStyle = 'rgba(244,240,224,0.88)';        // panel so trees don't hide the text
-    ctx.fillRect(W / 2 - 190, 108, 380, 122);
+    ctx.fillRect(W / 2 - 190, 108, 380, 150);
     ctx.fillStyle = '#14241f';
     ctx.textAlign = 'center';
     ctx.font = 'bold 34px system-ui';
@@ -546,6 +548,9 @@ function draw() {
     ctx.fillText('Tap or press Space · Hold to jump higher', W / 2, 183, 350);
     ctx.font = '16px system-ui';
     ctx.fillText('B  Change forest     M  Toggle sound', W / 2, 212);
+    ctx.fillStyle = '#a8332c';
+    ctx.font = 'bold 17px system-ui';
+    ctx.fillText(KEEP_PLAYING, W / 2, 242, 350);
     credit();
   }
 }

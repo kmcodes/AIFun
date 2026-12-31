@@ -146,20 +146,6 @@ const Scenery = (() => {
         oval(x, y, r(4, 9) * s, 2.2 * s, SPECKS[Math.floor(r(0, SPECKS.length))]);
       });
     },
-    (from, to) => {                                          // front ferns
-      row(5, 280, 70, from, to, (x, r) => {
-        const size = r(0.7, 1.1), side = r() < 0.5 ? -1 : 1, color = '#10201c';
-        for (const [reach0, rise0] of [[-62, 34], [-40, 54], [-10, 64], [22, 58], [52, 40], [70, 22]]) {
-          const reach = reach0 * side * size * r(0.85, 1.15), rise = rise0 * size * r(0.85, 1.1);
-          const points = Array.from({ length: 13 }, (_, k) => [x + reach * k / 12, HT - rise * Math.sin(k / 12 * 2.1) / 0.87]);
-          poly([...points.map(([a, b]) => [a, b - 2]), ...points.map(([a, b]) => [a, b + 2]).reverse()], color);
-          for (let k = 2; k < 12; k++) {
-            const [px, py] = points[k], w = 15 * size * (1 - k / 13);
-            for (const s of [-1, 1]) poly([[px - 3, py], [px + s * w * 0.5 + reach * 0.06, py + s * w], [px + 3, py]], color);
-          }
-        }
-      });
-    },
   ];
   const RIM = [[1, 0.30], [2, 0.45], [2, 0.60], [3, 0.80]];  // warm edge on whatever faces right
 

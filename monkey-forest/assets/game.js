@@ -25,6 +25,7 @@ let y, vy, speed, held, released, swing, fly, jumpBuffer, activeInput;
 let stumps, gap, bananas, bananaGap, vines, gorgeGap, lastPattern, puffs;
 let timeAtCap, sequenceLeft;
 let vineHelpSeen = false, helpAt = 0;           // the how-to card shows once per visit
+const seenEvents = new Set();                   // until two are seen, events come early
 const ONLY = new URLSearchParams(location.search).get('event');   // ?event=vines to try one event
 const rand = (a, b) => a + Math.random() * (b - a);
 const leaves = Array.from({ length: 14 }, () => ({ x: rand(0, W), y: rand(0, HT), v: rand(25, 60), a: rand(0, 6) }));
@@ -32,7 +33,7 @@ const leaves = Array.from({ length: 14 }, () => ({ x: rand(0, W), y: rand(0, HT)
 function reset() {
   y = FLOOR; vy = 0; speed = 240;
   released = held = false; swing = fly = null; jumpBuffer = 0;
-  director = Director.createDirector(Math.random, ONLY);
+  director = Director.createDirector(Math.random, ONLY, seenEvents);
   bananas = []; bananaGap = 0; lastPattern = null;
   vines = []; gorgeGap = 0;
   stumps = []; gap = 300; lastKind = null;
@@ -178,6 +179,8 @@ addEventListener('pointerdown', e => { if (e.target !== muteButton) press(e.poin
 addEventListener('keyup', e => { if (e.code === 'Space') release('Space'); });
 for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => release(e.pointerId));
 addEventListener('blur', pause);
+// nobody can play while turning the phone over
+matchMedia('(orientation: portrait)').addEventListener('change', () => { if (matchMedia('(pointer: coarse)').matches) pause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
 function gameOver(title = 'Bonk!') {

@@ -109,11 +109,44 @@ function timeline(random, seconds) {
 test('events arrive on time and vary', () => {
   for (const random of [Math.random, () => 0, () => 0.999]) {
     const events = timeline(random, 900);
-    assert.ok(events[0].start > 11 && events[0].start < 13, `first ${events[0].start}`);
-    events.slice(1).forEach((e, i) => {
-      const gap = e.start - events[i].end;
+    assert.ok(events[0].start > 9 && events[0].start < 11, `first ${events[0].start}`);
+    events.slice(2).forEach((e, n) => {          // the first two come early, tested below
+      const i = n + 1, gap = e.start - events[i].end;
       assert.ok(gap >= 19.9 && gap <= 30.1, `gap ${gap}`);
       if (i > 0) assert.ok(!(e.key === events[i].key && e.key === events[i - 1].key), 'three in a row');
     });
   }
+});
+
+function starts(seen, random = Math.random, seconds = 120) {
+  const d = Director.createDirector(random, undefined, seen), out = [];
+  let was = 'calm';
+  for (let t = 0; t < seconds; t += 1 / 60) {
+    d.update(1 / 60);
+    if (d.phase === 'event' && was !== 'event') out.push({ t, key: d.event });
+    was = d.phase;
+  }
+  return out;
+}
+
+test('a new player meets two different events by about 20 seconds, then the usual pace', () => {
+  for (const random of [() => 0, () => 0.5, () => 0.999]) {
+    const [a, b, c] = starts(new Set(), random);
+    assert.ok(a.t > 9.5 && a.t < 10.5, `first ${a.t}`);
+    assert.ok(b.t > 18 && b.t < 23, `second ${b.t}`);
+    assert.notEqual(a.key, b.key);
+    assert.ok(c.t - b.t > 25, `third after ${c.t - b.t}`);
+  }
+});
+
+test('once two events have been seen, the usual intervals apply', () => {
+  const [a, b] = starts(new Set(['shower', 'vines']));
+  assert.ok(a.t > 11.5 && a.t < 12.5, `first ${a.t}`);
+  assert.ok(b.t - a.t > 25, `gap ${b.t - a.t}`);
+});
+
+test('a player who only saw one event gets a different one early next run', () => {
+  const [a, b] = starts(new Set(['shower']), () => 0);
+  assert.notEqual(a.key, 'shower');
+  assert.ok(a.t < 10.5 && b.t - a.t > 25);
 });

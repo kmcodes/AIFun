@@ -268,6 +268,8 @@ over stumps, logs, toadstools, rocks and hedgehogs. Press **Space** or tap to
 jump and hold for more height. Use **M** to mute and **B** to change the forest.
 Tap or press **Space** to resume after switching tabs. Collect a whole banana
 group for double points. The pace picks up over time.
+Surprise events arrive early on your first run, then less often.
+Phones are asked to turn sideways, and turning mid-run pauses the game.
 Before the first gorge, a comic card shows how to swing across on a vine.
 
 **How it moves**
