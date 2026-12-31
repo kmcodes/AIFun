@@ -178,7 +178,7 @@ function step(t, mid, rest, lift) {
 }
 
 const SPLIT = 0.3;                           // how far the far limbs trail the near ones, in strides
-const FAR_ARM = [8, -3], FAR_LEG = [-7, 2];      // far shoulder and hip peek out, as in a three-quarter view
+const FAR_ARM = [8, -3], FAR_LEG = [3, 0];      // far shoulder peeks out; a far hip set back would bulge past the rump
 
 // gallop: hands land one after the other, then the feet half a stride later
 function handTarget(side, shoulder) {        // side 0 is the near arm, 1 the far arm
