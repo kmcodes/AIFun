@@ -11,7 +11,7 @@ const load = name => { const im = new Image(); im.src = `assets/${name}.png`; re
 const sky = load('sky'), beams = load('beams');
 const layers = [0, 1, 2, 3, 4].map(n => load('layer' + n));
 const PARALLAX = [1, 2, 3, 5, 8];            // layer 4 is the ground
-const MIST = [[210, 350, 150], [240, 370, 125], [270, 385, 100], [300, 392, 55]];
+const MIST = [[200, 350, 180], [230, 370, 150], [260, 385, 120], [300, 392, 70]];
 
 const PAD = 16;                              // room round a sprite for roots, outline and shadow
 function blank(w, h) {
@@ -20,13 +20,22 @@ function blank(w, h) {
   return c;
 }
 
-// drawn once per obstacle: a thin dark outline, with a faint glow to lift it off dark trunks
+// drawn once per obstacle: lit from above and inked a little bolder than the scenery, with no halo
 function sprite({ kind, w, h }) {
   const size = [Math.ceil(w) + 2 * PAD, Math.ceil(h) + 2 * PAD];
   const art = blank(...size), out = blank(...size), screen = ctx;
   ctx = art.getContext('2d');
   ctx.translate(PAD, PAD + h);
   (procedural ? VARIED : DRAW)[kind](w, h);      // B also switches obstacle shapes
+  const a = art.getContext('2d');             // sunlit top, shaded foot
+  const light = a.createLinearGradient(0, PAD, 0, PAD + h);
+  light.addColorStop(0, 'rgba(255,228,170,0.5)');
+  light.addColorStop(0.55, 'rgba(255,228,170,0.12)');
+  light.addColorStop(1, 'rgba(20,10,5,0.2)');
+  a.setTransform(1, 0, 0, 1, 0, 0);
+  a.globalCompositeOperation = 'source-atop';
+  a.fillStyle = light;
+  a.fillRect(0, 0, ...size);
   ctx = screen;
   const g = out.getContext('2d');
   const ring = (color, r) => {
@@ -37,10 +46,7 @@ function sprite({ kind, w, h }) {
     f.fillRect(0, 0, ...size);
     for (let i = 0; i < 16; i++) g.drawImage(flat, r * Math.cos(i * Math.PI / 8), r * Math.sin(i * Math.PI / 8));
   };
-  g.shadowColor = 'rgba(255,232,180,0.8)'; g.shadowBlur = 10;
-  g.drawImage(art, 0, 0);
-  g.shadowColor = 'transparent';
-  ring('#2a170c', 1.5);
+  ring('#1d0f07', 2);
   g.drawImage(art, 0, 0);
   return out;
 }
@@ -60,7 +66,7 @@ function oval(color, x, y, rx, ry, from = 0, to = 7) {
 const DRAW = {
   stump(w, h) {
     shape('#3b2a1e', [[-6, 3], [0, -6], [0, -h], [w, -h], [w, -6], [w + 6, 3]]);
-    shape('#ffd68c', [[w - 3, -h], [w, -h], [w, -6], [w - 3, -6]]);
+    shape('rgba(255,214,140,0.3)', [[w - 3, -h], [w, -h], [w, -6], [w - 3, -6]]);
     oval('#c49a68', w / 2, -h, w / 2, 5);
     oval('#8a6540', w / 2, -h, w / 4, 2.5);
   },
@@ -112,7 +118,7 @@ const STRIDE = 90, DUTY = 0.3;               // ground covered per run cycle; sh
 
 function newRig() {
   return { phase: 0, quad: 1, air: 0, crouch: 0, crouchV: 0, lean: 1.2, since: 9, slid: 0,
-                        near: [0.2, 0.6], far: [-0.2, 0.6], tail: 0, tailV: 0, blink: 0 };
+                        near: [0.2, 0.6], far: [-0.2, 0.6], squash: 0, squashV: 0, tail: 0, tailV: 0, blink: 0 };
 }
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
@@ -127,6 +133,10 @@ function animate(dt, pace, impact) {
   if (impact) {                              // the harder the hit, the deeper the crouch
     m.crouchV += impact * 0.42; m.since = 0; m.slid = 0; m.air = 0; m.phase = 0;
   }
+  if (impact) m.squashV -= impact * 0.0035;
+  const stretch = grounded || swing ? 0 : Math.min(0.1, Math.abs(vy) / 8000);      // long while moving fast
+  m.squashV += (-320 * (m.squash - stretch) - 20 * m.squashV) * dt;
+  m.squash += m.squashV * dt;
   m.since += dt; m.slid += pace * dt; m.blink = (m.blink + dt) % 3.2;
   if (grounded) m.phase = (m.phase + pace * dt / STRIDE) % 1;
   m.air = grounded ? 0 : Math.min(1, m.air + dt * 12);
@@ -272,6 +282,7 @@ function drawMonkey() {
 
   ctx.save();
   ctx.translate(MONKEY_X, y);
+  if (!swing) ctx.scale(1 - 0.6 * m.squash, 1 + m.squash);      // about the feet
   if (swing) {                               // tilt with the vine, about the hands
     ctx.translate(0, -Vine.HANG); ctx.rotate(-swing.angle); ctx.translate(-3, Vine.HANG);
   }
@@ -388,10 +399,10 @@ function caustics(left, right, top) {
 
 // soft oval under the monkey: smaller and fainter the higher it is
 function contactShadow(height) {
-  const size = Math.max(0.45, 1 - 0.55 * height), dark = Math.max(0.12, 0.65 - 0.5 * height);
+  const size = Math.max(0.45, 1 - 0.55 * height), dark = Math.max(0.08, 0.42 - 0.32 * height);
   ctx.save();
   ctx.translate(MONKEY_X - 2, FLOOR + 1);
-  ctx.scale(36 * size, 9 * size);
+  ctx.scale(33 * size, 8 * size);
   const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
   g.addColorStop(0, `rgba(25,12,6,${dark})`);
   g.addColorStop(0.55, `rgba(25,12,6,${dark * 0.7})`);
@@ -422,7 +433,7 @@ function litMonkey() {
     art.drawImage(monkeyEdge, 0, 0);
     art.globalCompositeOperation = 'source-over';
   };
-  light('rgba(20,40,66,0.35)', -4, 1);          // cool shade on the left
+  light('rgba(20,40,66,0.2)', -4, 1);          // cool shade on the left
   light('rgba(255,205,120,0.55)', 2, -1.5);        // low sun on the right
   ctx.drawImage(monkeyArt, left, top);
 }
@@ -545,9 +556,19 @@ function bloom() {                           // keep only the bright parts, blur
 
 function draw() {
   Scenery.newFrame();
+  ctx.save();
+  if (shake > 0 && state === 'playing') {       // scaled a touch so the edges stay covered
+    ctx.translate(W / 2 + (Math.random() - 0.5) * 5, HT / 2 + (Math.random() - 0.5) * 5);
+    ctx.scale(1.012, 1.012);
+    ctx.translate(-W / 2, -HT / 2);
+  }
   ctx.drawImage(sky, 0, 0);
   for (let n = 0; n < 4; n++) {
+    ctx.save();
+    const lean = SWAY[n] * wind();              // shear about the ground: crowns move, roots don't
+    ctx.transform(1, 0, lean, 1, -lean * 390, 0);
     scroll(n);
+    ctx.restore();
     if (MIST[n]) {
       const [top, bottom, a] = MIST[n], g = ctx.createLinearGradient(0, top, 0, bottom);
       g.addColorStop(0, 'rgba(214,226,222,0)');
@@ -557,13 +578,18 @@ function draw() {
     }
     if (n === 2) shafts(0.3);
   }
+  const haze = ctx.createLinearGradient(0, 320, 0, 390);       // pale air behind the path, so obstacles stand clear
+  haze.addColorStop(0, 'rgba(226,232,214,0)');
+  haze.addColorStop(1, 'rgba(226,232,214,0.45)');
+  ctx.fillStyle = haze;
+  ctx.fillRect(0, 320, W, 70);
   scroll(4);
   for (const v of vines) gorge(v);
 
   for (const s of stumps) {
     ctx.save();
     ctx.translate(s.x, FLOOR + 2);
-    oval('rgba(30,15,10,0.3)', s.w / 2 - 4, 0, s.w * 0.62, 5);
+    oval('rgba(25,12,6,0.45)', s.w / 2 - 3, 0, s.w * 0.6, 5);
     ctx.drawImage(s.sprite, -PAD, -PAD - s.h);
     ctx.restore();
   }
@@ -576,24 +602,20 @@ function draw() {
   for (const b of bananas) banana(b.x, FLOOR - b.up);
   litMonkey();
 
-  ctx.fillStyle = 'rgba(206,172,128,0.7)';
-  for (const p of puffs) { ctx.beginPath(); ctx.arc(p.x, Math.min(p.y, FLOOR), 3, 0, 7); ctx.fill(); }
+  drawBits();
   for (const l of leaves) {
     ctx.fillStyle = '#c4803a';
     ctx.beginPath(); ctx.ellipse(l.x, l.y, 5, 2.5, l.a, 0, 7); ctx.fill();
   }
   shafts(0.05);
+  foreground();
+  ctx.restore();
   bloom();
 
   if (performance.now() < readyUntil) return getReady();
   if (state === 'over') return results();
 
-  ctx.fillStyle = 'rgba(244,240,224,0.8)';          // backing so tree trunks don't hide the score
-  ctx.fillRect(8, 8, 220, 32);
-  ctx.fillStyle = '#14241f';
-  ctx.font = 'bold 20px system-ui';
-  ctx.textAlign = 'left';
-  ctx.fillText(`Score ${Math.floor(score)}   Best ${best}`, 16, 30);
+  scoreBadge();
   if (state === 'playing' && director.banner) {
     ctx.fillStyle = 'rgba(244,240,224,0.92)';
     ctx.fillRect(W / 2 - 140, 70, 280, director.hint ? 78 : 52);

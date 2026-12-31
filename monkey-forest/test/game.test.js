@@ -208,3 +208,23 @@ test('P and the pause button stop and restart a run', () => {
   pauseButton.click();
   assert.equal(run('state'), 'playing');
 });
+
+test('running kicks up dirt at each footfall', () => {
+  const {run} = game();
+  run(`state='playing'; sprite=()=>null; for (let i = 0; i < 60; i++) update(STEP)`);
+  assert.ok(run(`puffs.filter(p => p.kind === 'dirt').length > 3`));
+});
+
+test('a heavy landing shakes the view and squashes the monkey; then both settle', () => {
+  const {run} = game();
+  run(`state='playing'; y=FLOOR-2; vy=950; update(STEP)`);
+  assert.ok(run('shake > 0 && rig.squashV < 0'));
+  run('for (let i = 0; i < 120; i++) update(STEP)');
+  assert.ok(run('shake === 0 && Math.abs(rig.squash) < 0.02'));
+});
+
+test('takeoff is drawn as a crouch without delaying the jump', () => {
+  const {run} = game();
+  run(`state='playing'; press(1)`);
+  assert.ok(run('vy === -Jump.VELOCITY && rig.squash < 0'));
+});

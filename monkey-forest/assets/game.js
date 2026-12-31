@@ -137,6 +137,7 @@ function jump() {
   vy = -Jump.VELOCITY;
   released = !held;
   jumpBuffer = 0;
+  rig.squash = -0.18; rig.squashV = 3.5;      // a dip and spring, drawn only: the jump itself isn't delayed
   screech();
 }
 
@@ -249,7 +250,7 @@ function update(dt) {
   const pace = dx / dt;
   travel += dx;
   for (const l of leaves) {
-    l.x = (l.x - (l.v + pace / 3) * dt + W + 20) % (W + 20);
+    l.x = (l.x - (l.v + pace / 3 - 30 * wind()) * dt + W + 20) % (W + 20);
     l.y = (l.y + l.v * dt) % HT;
     l.a += 3 * dt;
   }
@@ -261,9 +262,14 @@ function update(dt) {
     else jumpBuffer -= dt;
   }
   if (impact) {
-    for (let i = 0; i < 16; i++) puffs.push({ x: MONKEY_X, y: FLOOR, vx: rand(-140, 140), vy: rand(-150, -30), life: rand(0.2, 0.5) });
+    for (let i = 0; i < 16; i++) puffs.push({ x: MONKEY_X, y: FLOOR, color: 'rgba(206,172,128,0.7)', size: 3, vx: rand(-140, 140), vy: rand(-150, -30), life: rand(0.2, 0.5) });
+    bits(MONKEY_X, 3, 'leaf', 140);
+    jolt(impact);
   }
+  const stride = rig.phase;
   animate(dt, pace, impact);
+  shake = Math.max(0, shake - dt);
+  if (y === FLOOR && !swing && !impact) footfalls(stride, rig.phase);
   if (state !== 'playing') return;
 
   speed = Math.min(430, speed + 4 * dt);

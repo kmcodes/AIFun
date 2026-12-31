@@ -28,7 +28,7 @@ const VARIED = (() => {
         const x = rand(l + 3, r - 6), y = rand(-h * 0.75, -h * 0.35);
         shape('#251a12', [[x, y], [x + 2, y + rand(2, 6)], [x + rand(-1, 2), y + rand(10, h * 0.4)]]);
       }
-      shape('#ffd68c', [[r - 3, -h + 8], [r, -h + 8], [w, -6], [w - 3, -6]]);
+      shape('rgba(255,214,140,0.3)', [[r - 3, -h + 8], [r, -h + 8], [w, -6], [w - 3, -6]]);
       if (!broken) {
         const mid = (l + r) / 2, half = (r - l) / 2, core = mid + rand(-3, 3);
         oval('#c49a68', mid, -h, half, 5);

@@ -37,7 +37,7 @@ const Scenery = (() => {
   }
 
   // [underside, sunlit] for the two nearest rows of trees; far ones stay flat in the haze
-  const TONES = { '#1e362f': ['#0f231f', '#46643c'], '#547c76': ['#436a66', '#7d9c80'] };
+  const TONES = { '#1e362f': ['#182e28', '#46643c'], '#547c76': ['#4c746e', '#7d9c80'] };
 
   function leaves(r, cx, cy, rx, ry, count, size, color) {
     const all = [];
@@ -187,7 +187,7 @@ const Scenery = (() => {
         g.drawImage(lit, 0, 0);
       };
       edge('#ffd68c', width, strength);
-      edge('#162a44', -width - 1, strength * 0.6);
+      edge('#162a44', -width - 1, strength * 0.3);
     }
     const out = canvas(CHUNK + 1);                           // 1px overlap hides the join
     out.getContext('2d').drawImage(art, -pad, 0);
@@ -204,7 +204,7 @@ const Scenery = (() => {
   return {
     newFrame() { spare = true; },
     draw(ctx, n, offset) {
-      const first = Math.floor(offset / CHUNK), last = Math.floor((offset + CHUNK) / CHUNK);
+      const first = Math.floor((offset - 8) / CHUNK), last = Math.floor((offset + CHUNK + 8) / CHUNK);      // 8: room to sway
       for (let k = first; k <= last; k++) ctx.drawImage(get(n, k), k * CHUNK - offset, 0);
       if (spare && !cache[n].has(last + 1)) { get(n, last + 1); spare = false; }
       for (const k of cache[n].keys()) if (k < first) cache[n].delete(k);
