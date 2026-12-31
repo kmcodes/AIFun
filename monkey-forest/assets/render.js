@@ -386,6 +386,47 @@ function caustics(left, right, top) {
   stroke([[left + 2, top + 1], [right - 2, top + 1]], 1.5, 'rgba(190,235,235,0.6)');     // waterline
 }
 
+// soft oval under the monkey: smaller and fainter the higher it is
+function contactShadow(height) {
+  const size = Math.max(0.45, 1 - 0.55 * height), dark = Math.max(0.12, 0.65 - 0.5 * height);
+  ctx.save();
+  ctx.translate(MONKEY_X - 2, FLOOR + 1);
+  ctx.scale(36 * size, 9 * size);
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+  g.addColorStop(0, `rgba(25,12,6,${dark})`);
+  g.addColorStop(0.55, `rgba(25,12,6,${dark * 0.7})`);
+  g.addColorStop(1, 'rgba(25,12,6,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(0, 0, 1, 0, 7); ctx.fill();
+  ctx.restore();
+}
+
+// The monkey is drawn off screen so light can follow its whole outline, not each limb.
+const monkeyArt = blank(240, 220), monkeyEdge = blank(240, 220);
+function litMonkey() {
+  const screen = ctx, left = MONKEY_X - 120, top = y - 170, art = monkeyArt.getContext('2d');
+  art.clearRect(0, 0, 240, 220);
+  ctx = art;
+  ctx.save(); ctx.translate(-left, -top); drawMonkey(); ctx.restore();
+  ctx = screen;
+  // the strip of the silhouette facing (dx, dy), tinted and laid back over the monkey
+  const light = (color, dx, dy) => {
+    const e = monkeyEdge.getContext('2d');
+    e.globalCompositeOperation = 'copy';
+    e.drawImage(monkeyArt, 0, 0);
+    e.globalCompositeOperation = 'source-in';
+    e.fillStyle = color; e.fillRect(0, 0, 240, 220);
+    e.globalCompositeOperation = 'destination-out';
+    e.drawImage(monkeyArt, -dx, -dy);
+    art.globalCompositeOperation = 'source-atop';
+    art.drawImage(monkeyEdge, 0, 0);
+    art.globalCompositeOperation = 'source-over';
+  };
+  light('rgba(20,40,66,0.35)', -4, 1);          // cool shade on the left
+  light('rgba(255,205,120,0.55)', 2, -1.5);        // low sun on the right
+  ctx.drawImage(monkeyArt, left, top);
+}
+
 // a chasm with water at the bottom, and its vine
 function gorge(v) {
   const left = v.x, right = v.x + Vine.GAP, depth = ctx.createLinearGradient(0, FLOOR - 14, 0, HT);
@@ -529,12 +570,11 @@ function draw() {
 
   const height = (FLOOR - y) / 170;
   if (y <= FLOOR && !vines.some(Vine.overGap)) {
-  ctx.fillStyle = `rgba(30,15,10,${Math.max(0.08, 0.45 - 0.3 * height)})`;
-  ctx.beginPath(); ctx.ellipse(MONKEY_X - 4, FLOOR, 26 * Math.max(0.5, 1.1 - 0.4 * height), 6, 0, 0, 7); ctx.fill();
+    contactShadow(height);
   }
 
   for (const b of bananas) banana(b.x, FLOOR - b.up);
-  drawMonkey();
+  litMonkey();
 
   ctx.fillStyle = 'rgba(206,172,128,0.7)';
   for (const p of puffs) { ctx.beginPath(); ctx.arc(p.x, Math.min(p.y, FLOOR), 3, 0, 7); ctx.fill(); }

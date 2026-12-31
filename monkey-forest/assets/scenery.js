@@ -36,11 +36,19 @@ const Scenery = (() => {
     g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill();
   }
 
+  // [underside, sunlit] for the two nearest rows of trees; far ones stay flat in the haze
+  const TONES = { '#1e362f': ['#0f231f', '#46643c'], '#547c76': ['#436a66', '#7d9c80'] };
+
   function leaves(r, cx, cy, rx, ry, count, size, color) {
+    const all = [];
     for (let n = 0; n < count; n++) {
       const a = r(0, 6.283), d = Math.sqrt(r()), s = size * r(0.6, 1.3);
-      oval(cx + Math.cos(a) * rx * d, cy + Math.sin(a) * ry * d, s, s * 0.75, color);
+      all.push([cx + Math.cos(a) * rx * d, cy + Math.sin(a) * ry * d, s, Math.cos(a) * d, Math.sin(a) * d]);
     }
+    const tones = TONES[color];
+    if (tones) for (const [x, y, s, , v] of all) if (v > 0.25) oval(x - 1, y + s * 0.6, s, s * 0.75, tones[0]);
+    for (const [x, y, s] of all) oval(x, y, s, s * 0.75, color);
+    if (tones) for (const [x, y, s, u, v] of all) if (u - v > 0.55) oval(x + 1, y - 1, s * 0.7, s * 0.5, tones[1]);
   }
 
   const TREES = {
@@ -50,6 +58,11 @@ const Scenery = (() => {
         const top = base - h + h * 0.11 * k, low = top + h * 0.23, w = h * (0.06 + 0.031 * k) * r(0.8, 1.15);
         poly([[x, top], [x + w * 0.45, low - h * 0.07], [x + w, low], [x + w * 0.35, low - h * 0.035],
           [x, low + h * 0.012], [x - w * 0.35, low - h * 0.035], [x - w, low], [x - w * 0.45, low - h * 0.07]], color);
+        if (!TONES[color]) continue;
+        const [under, lit] = TONES[color];
+        poly([[x - w, low], [x - w * 0.35, low - h * 0.035], [x, low + h * 0.012], [x + w * 0.35, low - h * 0.035],
+          [x + w, low], [x, low - h * 0.022]], under);
+        poly([[x + 1, top + h * 0.03], [x + w * 0.45, low - h * 0.07], [x + w * 0.85, low - h * 0.012], [x + w * 0.2, low - h * 0.075]], lit);
       }
     },
     oak(r, x, base, h, color, bark = color) {
@@ -158,16 +171,23 @@ const Scenery = (() => {
     g.translate(pad - from, 0);
     PAINT[n](from - pad, from + CHUNK + 1 + pad);
     if (RIM[n]) {
-      const [width, strength] = RIM[n], lit = canvas(art.width), l = lit.getContext('2d');
-      l.drawImage(art, 0, 0);
-      l.globalCompositeOperation = 'source-in';
-      l.fillStyle = '#ffd68c';
-      l.fillRect(0, 0, lit.width, HT);
-      l.globalCompositeOperation = 'destination-out';
-      l.drawImage(art, -width, 0);
+      const [width, strength] = RIM[n], shape = canvas(art.width);
+      shape.getContext('2d').drawImage(art, 0, 0);        // the silhouette before any light
       g.setTransform(1, 0, 0, 1, 0, 0);
-      g.globalAlpha = strength;
-      g.drawImage(lit, 0, 0);
+      // the edge facing dx, tinted: warm where it faces the sun, cool on the far side
+      const edge = (color, dx, alpha) => {
+        const lit = canvas(art.width), l = lit.getContext('2d');
+        l.drawImage(shape, 0, 0);
+        l.globalCompositeOperation = 'source-in';
+        l.fillStyle = color;
+        l.fillRect(0, 0, lit.width, HT);
+        l.globalCompositeOperation = 'destination-out';
+        l.drawImage(shape, -dx, 0);
+        g.globalAlpha = alpha;
+        g.drawImage(lit, 0, 0);
+      };
+      edge('#ffd68c', width, strength);
+      edge('#162a44', -width - 1, strength * 0.6);
     }
     const out = canvas(CHUNK + 1);                           // 1px overlap hides the join
     out.getContext('2d').drawImage(art, -pad, 0);
