@@ -15,6 +15,7 @@ function game(blocked = false, touch = false, lock = null) {
   const full = { hidden: true, contains: target => target === full,
     addEventListener(type, fn) { this.click = fn; } };
   const calls = [];
+  const pauseButton = { blur() {}, addEventListener(type, fn) { this.click = fn; } };
   const screen = lock ? { orientation: { lock: async to => { calls.push(to); return lock(); } } } : {};
   const context = vm.createContext({
     performance, URLSearchParams, location: { search: '' }, Image: class {},
@@ -22,7 +23,7 @@ function game(blocked = false, touch = false, lock = null) {
     document: { addEventListener, createElement: () => canvas,
       documentElement: lock ? { requestFullscreen: async () => calls.push('full') } : {},
       exitFullscreen: async () => calls.push('exit'),
-      getElementById: id => id === 'mute' ? button : id === 'full' ? full : canvas },
+      getElementById: id => ({ mute: button, full, pause: pauseButton })[id] || canvas },
     localStorage: { getItem() { if (blocked) throw Error('denied'); }, setItem() { if (blocked) throw Error('full'); } },
     AudioContext: class { createGain() { return { gain: {}, connect() {} }; } resume() {} }
   });
@@ -31,7 +32,7 @@ function game(blocked = false, touch = false, lock = null) {
   for (const [, code] of html.matchAll(/<script>([\s\S]*?)<\/script>/g))
     run(code.includes('const SOUNDS =') ? 'const SOUNDS = {chimp: []}' : code);
   run('draw = gameOverSound = blip = () => {}');
-  return { run, listeners, button, full, calls };
+  return { run, listeners, button, full, calls, pauseButton };
 }
 
 test('first frame and repeated timestamps keep animation finite', () => {
@@ -186,4 +187,24 @@ test('no wait when the screen refuses to turn', async () => {
   const {run, full} = game(false, true, () => { throw Error('no'); });
   await full.click();
   assert.equal(run('readyUntil'), 0);
+});
+
+test('P and the pause button stop and restart a run', () => {
+  const {run, listeners, pauseButton} = game();
+  const p = () => listeners.keydown({code:'KeyP', repeat:false});
+  p();
+  assert.equal(run('state'), 'ready');
+  run('state="playing"; frame(0)');
+  p();
+  assert.equal(run('state'), 'paused');
+  assert.equal(run('frame(5000); score'), 0);
+  p();
+  assert.equal(run('state'), 'playing');
+  assert.equal(run('frame(9000); score'), 0);        // no catching up
+  pauseButton.click();
+  assert.equal(run('state'), 'paused');
+  listeners.pointerdown({pointerId:1, target:pauseButton});
+  assert.equal(run('state'), 'paused');
+  pauseButton.click();
+  assert.equal(run('state'), 'playing');
 });

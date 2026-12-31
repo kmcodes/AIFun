@@ -16,13 +16,18 @@
   @keyframes turn { 0%, 20% { transform: rotate(0); } 70%, 100% { transform: rotate(-90deg); } }
   @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex; } }
   canvas { display: block; width: 100%; aspect-ratio: 4 / 3; touch-action: none; }
-  #mute { position: absolute; top: 8px; right: 8px; padding: 6px 12px; border: 0; border-radius: 6px;
+  #buttons { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; }
+  #buttons button { padding: 6px 12px; border: 0; border-radius: 6px;
           background: rgba(20, 36, 31, 0.75); color: #f4f0e0; font: 14px system-ui; cursor: pointer; }
+  @media (max-width: 420px) { #buttons button { padding: 4px 6px; font-size: 11px; } }
 </style>
 <p id="rotate"><span aria-hidden="true">&#128241;</span>Turn your phone sideways<br>for a much bigger forest!<small>Not turning? Switch off rotation lock,<br>or just play upright.</small><button id="full" type="button" hidden>Play full screen</button></p>
 <div id="stage">
   <canvas id="game" width="640" height="480"></canvas>
-  <button id="mute" type="button"></button>
+  <div id="buttons">
+    <button id="pause" type="button">Pause (P)</button>
+    <button id="mute" type="button"></button>
+  </div>
 </div>
 <script src="assets/sounds.js"></script>
 <script src="assets/scenery.js"></script>

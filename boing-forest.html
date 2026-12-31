@@ -16,13 +16,18 @@
   @keyframes turn { 0%, 20% { transform: rotate(0); } 70%, 100% { transform: rotate(-90deg); } }
   @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex; } }
   canvas { display: block; width: 100%; aspect-ratio: 4 / 3; touch-action: none; }
-  #mute { position: absolute; top: 8px; right: 8px; padding: 6px 12px; border: 0; border-radius: 6px;
+  #buttons { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; }
+  #buttons button { padding: 6px 12px; border: 0; border-radius: 6px;
           background: rgba(20, 36, 31, 0.75); color: #f4f0e0; font: 14px system-ui; cursor: pointer; }
+  @media (max-width: 420px) { #buttons button { padding: 4px 6px; font-size: 11px; } }
 </style>
 <p id="rotate"><span aria-hidden="true">&#128241;</span>Turn your phone sideways<br>for a much bigger forest!<small>Not turning? Switch off rotation lock,<br>or just play upright.</small><button id="full" type="button" hidden>Play full screen</button></p>
 <div id="stage">
   <canvas id="game" width="640" height="480"></canvas>
-  <button id="mute" type="button"></button>
+  <div id="buttons">
+    <button id="pause" type="button">Pause (P)</button>
+    <button id="mute" type="button"></button>
+  </div>
 </div>
 <script>
 // see CREDITS.md
@@ -1165,7 +1170,7 @@ function draw() {
     ctx.font = 'bold 30px system-ui';
     ctx.fillText('Paused', W / 2, 231);
     ctx.font = '18px system-ui';
-    ctx.fillText('Tap or press Space to resume', W / 2, 266);
+    ctx.fillText('Tap, Space or P to resume', W / 2, 266);
   }
   if (state === 'help') vineHowTo();
   if (state === 'ready') {
@@ -1178,7 +1183,7 @@ function draw() {
     ctx.font = '20px system-ui';
     ctx.fillText('Tap or press Space · Hold to jump higher', W / 2, 183, 350);
     ctx.font = '16px system-ui';
-    ctx.fillText('B  Change forest     M  Toggle sound', W / 2, 212);
+    ctx.fillText('B  Change forest     M  Sound     P  Pause', W / 2, 212);
     ctx.fillStyle = '#a8332c';
     ctx.font = 'bold 17px system-ui';
     ctx.fillText(KEEP_PLAYING, W / 2, 242, 350);
@@ -1502,15 +1507,25 @@ function pause() {
   pending = 0;
 }
 
+// P or the button. Unlike a tap it doesn't count as holding, so a vine grip stays as it was.
+const pauseButton = document.getElementById('pause');
+function togglePause() {
+  if (state !== 'paused') return pause();
+  state = 'playing';
+  last = undefined;
+}
+pauseButton.addEventListener('click', () => { togglePause(); pauseButton.blur(); });
+
 addEventListener('keydown', e => {
+  if (e.code === 'KeyP' && !e.repeat) togglePause();
   if (e.code === 'KeyM' && !e.repeat) setMuted(!muted);
   if (e.code === 'KeyB' && !e.repeat) {
     procedural = !procedural;
     saveSetting('monkeyScenery', procedural ? 'procedural' : 'classic');
   }
-  if (e.code === 'Space' && e.target !== muteButton && e.target !== fullButton) { e.preventDefault(); if (!e.repeat) press('Space'); }
+  if (e.code === 'Space' && ![muteButton, pauseButton, fullButton].includes(e.target)) { e.preventDefault(); if (!e.repeat) press('Space'); }
 });
-addEventListener('pointerdown', e => { if (e.target !== muteButton && e.target !== fullButton) press(e.pointerId); });
+addEventListener('pointerdown', e => { if (![muteButton, pauseButton, fullButton].includes(e.target)) press(e.pointerId); });
 addEventListener('keyup', e => { if (e.code === 'Space') release('Space'); });
 for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => release(e.pointerId));
 addEventListener('blur', pause);
@@ -1640,6 +1655,7 @@ function frame(now) {
   }
   last = now;
   tick();
+  pauseButton.textContent = state === 'paused' ? 'Resume (P)' : 'Pause (P)';
   draw();
   requestAnimationFrame(frame);
 }

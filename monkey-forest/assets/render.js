@@ -582,7 +582,7 @@ function draw() {
     ctx.font = 'bold 30px system-ui';
     ctx.fillText('Paused', W / 2, 231);
     ctx.font = '18px system-ui';
-    ctx.fillText('Tap or press Space to resume', W / 2, 266);
+    ctx.fillText('Tap, Space or P to resume', W / 2, 266);
   }
   if (state === 'help') vineHowTo();
   if (state === 'ready') {
@@ -595,7 +595,7 @@ function draw() {
     ctx.font = '20px system-ui';
     ctx.fillText('Tap or press Space · Hold to jump higher', W / 2, 183, 350);
     ctx.font = '16px system-ui';
-    ctx.fillText('B  Change forest     M  Toggle sound', W / 2, 212);
+    ctx.fillText('B  Change forest     M  Sound     P  Pause', W / 2, 212);
     ctx.fillStyle = '#a8332c';
     ctx.font = 'bold 17px system-ui';
     ctx.fillText(KEEP_PLAYING, W / 2, 242, 350);

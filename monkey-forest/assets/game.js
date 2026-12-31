@@ -202,15 +202,25 @@ function pause() {
   pending = 0;
 }
 
+// P or the button. Unlike a tap it doesn't count as holding, so a vine grip stays as it was.
+const pauseButton = document.getElementById('pause');
+function togglePause() {
+  if (state !== 'paused') return pause();
+  state = 'playing';
+  last = undefined;
+}
+pauseButton.addEventListener('click', () => { togglePause(); pauseButton.blur(); });
+
 addEventListener('keydown', e => {
+  if (e.code === 'KeyP' && !e.repeat) togglePause();
   if (e.code === 'KeyM' && !e.repeat) setMuted(!muted);
   if (e.code === 'KeyB' && !e.repeat) {
     procedural = !procedural;
     saveSetting('monkeyScenery', procedural ? 'procedural' : 'classic');
   }
-  if (e.code === 'Space' && e.target !== muteButton && e.target !== fullButton) { e.preventDefault(); if (!e.repeat) press('Space'); }
+  if (e.code === 'Space' && ![muteButton, pauseButton, fullButton].includes(e.target)) { e.preventDefault(); if (!e.repeat) press('Space'); }
 });
-addEventListener('pointerdown', e => { if (e.target !== muteButton && e.target !== fullButton) press(e.pointerId); });
+addEventListener('pointerdown', e => { if (![muteButton, pauseButton, fullButton].includes(e.target)) press(e.pointerId); });
 addEventListener('keyup', e => { if (e.code === 'Space') release('Space'); });
 for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => release(e.pointerId));
 addEventListener('blur', pause);
@@ -340,6 +350,7 @@ function frame(now) {
   }
   last = now;
   tick();
+  pauseButton.textContent = state === 'paused' ? 'Resume (P)' : 'Pause (P)';
   draw();
   requestAnimationFrame(frame);
 }

@@ -265,7 +265,7 @@ unlimited practice tunes. Keys 1–7 play the pads, Enter submits.
 
 A one-button jumping game: a monkey runs through a parallax forest and you hop
 over stumps, logs, toadstools, rocks and hedgehogs. Press **Space** or tap to
-jump and hold for more height. Use **M** to mute and **B** to change the forest.
+jump and hold for more height. Use **P** (or the Pause button) to pause, **M** to mute and **B** to change the forest.
 Tap or press **Space** to resume after switching tabs. Collect a whole banana
 group for double points. The pace picks up over time.
 Surprise events arrive early on your first run, then less often.
