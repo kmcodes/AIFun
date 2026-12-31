@@ -1166,8 +1166,8 @@ function draw() {
   Scenery.newFrame();
   ctx.save();
   if (shake > 0 && state === 'playing') {       // scaled a touch so the edges stay covered
-    ctx.translate(W / 2 + (Math.random() - 0.5) * 5, HT / 2 + (Math.random() - 0.5) * 5);
-    ctx.scale(1.012, 1.012);
+    ctx.translate(W / 2 + (Math.random() - 0.5) * shakeSize, HT / 2 + (Math.random() - 0.5) * shakeSize);
+    ctx.scale(1 + shakeSize / 400, 1 + shakeSize / 400);
     ctx.translate(-W / 2, -HT / 2);
   }
   ctx.drawImage(sky, 0, 0);
@@ -1392,8 +1392,12 @@ const SWAY = [0, 0.004, 0.007, 0.011];       // lean of each tree layer: nearer 
 let shake = 0;                                // seconds of camera shake left
 const calmView = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-function jolt(impact) {                       // only a full jump lands hard enough
-  if (impact > 800 && !calmView) shake = 0.18;
+const HIGH = 160;                             // a tapped hop peaks near 130 px, a held jump near 188
+let shakeSize = 0;                            // how far the view jumps about, in pixels
+function jolt(peak, offVine) {
+  if (calmView) return;
+  shakeSize = offVine ? 14 : peak >= HIGH ? 5 : 2;
+  shake = offVine ? 0.28 : 0.18;
 }
 
 const DIRT = ['#c7a57a', '#8b6b47', '#5a422c'];
@@ -1551,7 +1555,7 @@ let best = Number(readSetting('monkeyBest')) || 0;
 let score, record, cleared, eaten, resultTitle, bonus, bonusTime;
 let y, vy, speed, held, released, swing, fly, jumpBuffer, activeInput;
 let stumps, gap, bananas, bananaGap, vines, gorgeGap, lastPattern, puffs;
-let timeAtCap, sequenceLeft;
+let timeAtCap, sequenceLeft, peak = 0, vined = false;    // of the current jump: highest point, and whether off a vine
 let vineHelpSeen = false, helpAt = 0;           // the how-to card shows once per visit
 const seenEvents = new Set();                   // until two are seen, events come early
 const ONLY = new URLSearchParams(location.search).get('event');   // ?event=vines to try one event
@@ -1565,7 +1569,8 @@ function reset() {
   bananas = []; bananaGap = 0; lastPattern = null;
   vines = []; gorgeGap = 0;
   stumps = []; gap = 300; lastKind = null;
-  timeAtCap = sequenceLeft = 0;
+  timeAtCap = sequenceLeft = peak = shake = 0;
+  vined = false;
   score = cleared = eaten = bonusTime = 0; record = false;
   rig = newRig(); puffs = [];
 }
@@ -1758,6 +1763,8 @@ function update(dt) {
   if (grabbed) screech();
   const pace = dx / dt;
   travel += dx;
+  peak = Math.max(peak, FLOOR - y);
+  if (swing) vined = true;
   for (const l of leaves) {
     l.x = (l.x - (l.v + pace / 3 - 30 * wind()) * dt + W + 20) % (W + 20);
     l.y = (l.y + l.v * dt) % HT;
@@ -1773,7 +1780,9 @@ function update(dt) {
   if (impact) {
     for (let i = 0; i < 16; i++) puffs.push({ x: MONKEY_X, y: FLOOR, color: 'rgba(206,172,128,0.7)', size: 3, vx: rand(-140, 140), vy: rand(-150, -30), life: rand(0.2, 0.5) });
     bits(MONKEY_X, 3, 'leaf', 140);
-    jolt(impact);
+    jolt(peak, vined);
+    peak = 0;
+    vined = false;
   }
   const stride = rig.phase;
   animate(dt, pace, impact);

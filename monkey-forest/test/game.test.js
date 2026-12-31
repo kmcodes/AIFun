@@ -217,7 +217,7 @@ test('running kicks up dirt at each footfall', () => {
 
 test('a heavy landing shakes the view and squashes the monkey; then both settle', () => {
   const {run} = game();
-  run(`state='playing'; y=FLOOR-2; vy=950; update(STEP)`);
+  run(`state='playing'; y=FLOOR-2; vy=950; peak=188; update(STEP)`);
   assert.ok(run('shake > 0 && rig.squashV < 0'));
   run('for (let i = 0; i < 120; i++) update(STEP)');
   assert.ok(run('shake === 0 && Math.abs(rig.squash) < 0.02'));
@@ -227,4 +227,21 @@ test('takeoff is drawn as a crouch without delaying the jump', () => {
   const {run} = game();
   run(`state='playing'; press(1)`);
   assert.ok(run('vy === -Jump.VELOCITY && rig.squash < 0'));
+});
+
+test('landing shake: light for a hop, firmer for a held jump, strongest off a vine', () => {
+  const landing = (frames) => {
+    const {run} = game();
+    run(`state='playing'; gap = 1e9; let most = 0; press(1)`);
+    for (let i = 0; i < 120; i++) {
+      if (i === frames) run('release(1)');
+      run('update(STEP); if (shake > 0) most = shakeSize');
+    }
+    return run('most');
+  };
+  assert.deepEqual([1, 6, 40, 90].map(landing), [2, 2, 5, 5]);
+  const {run} = game();
+  run(`state='playing'; gap = 1e9; y=FLOOR-2; vy=600; vined=true; update(STEP)`);
+  assert.equal(run('shakeSize'), 14);
+  assert.ok(run('!vined'));
 });

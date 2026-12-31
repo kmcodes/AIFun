@@ -558,8 +558,8 @@ function draw() {
   Scenery.newFrame();
   ctx.save();
   if (shake > 0 && state === 'playing') {       // scaled a touch so the edges stay covered
-    ctx.translate(W / 2 + (Math.random() - 0.5) * 5, HT / 2 + (Math.random() - 0.5) * 5);
-    ctx.scale(1.012, 1.012);
+    ctx.translate(W / 2 + (Math.random() - 0.5) * shakeSize, HT / 2 + (Math.random() - 0.5) * shakeSize);
+    ctx.scale(1 + shakeSize / 400, 1 + shakeSize / 400);
     ctx.translate(-W / 2, -HT / 2);
   }
   ctx.drawImage(sky, 0, 0);

@@ -5,8 +5,12 @@ const SWAY = [0, 0.004, 0.007, 0.011];       // lean of each tree layer: nearer 
 let shake = 0;                                // seconds of camera shake left
 const calmView = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-function jolt(impact) {                       // only a full jump lands hard enough
-  if (impact > 800 && !calmView) shake = 0.18;
+const HIGH = 160;                             // a tapped hop peaks near 130 px, a held jump near 188
+let shakeSize = 0;                            // how far the view jumps about, in pixels
+function jolt(peak, offVine) {
+  if (calmView) return;
+  shakeSize = offVine ? 14 : peak >= HIGH ? 5 : 2;
+  shake = offVine ? 0.28 : 0.18;
 }
 
 const DIRT = ['#c7a57a', '#8b6b47', '#5a422c'];

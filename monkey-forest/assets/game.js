@@ -42,7 +42,7 @@ let best = Number(readSetting('monkeyBest')) || 0;
 let score, record, cleared, eaten, resultTitle, bonus, bonusTime;
 let y, vy, speed, held, released, swing, fly, jumpBuffer, activeInput;
 let stumps, gap, bananas, bananaGap, vines, gorgeGap, lastPattern, puffs;
-let timeAtCap, sequenceLeft;
+let timeAtCap, sequenceLeft, peak = 0, vined = false;    // of the current jump: highest point, and whether off a vine
 let vineHelpSeen = false, helpAt = 0;           // the how-to card shows once per visit
 const seenEvents = new Set();                   // until two are seen, events come early
 const ONLY = new URLSearchParams(location.search).get('event');   // ?event=vines to try one event
@@ -56,7 +56,8 @@ function reset() {
   bananas = []; bananaGap = 0; lastPattern = null;
   vines = []; gorgeGap = 0;
   stumps = []; gap = 300; lastKind = null;
-  timeAtCap = sequenceLeft = 0;
+  timeAtCap = sequenceLeft = peak = shake = 0;
+  vined = false;
   score = cleared = eaten = bonusTime = 0; record = false;
   rig = newRig(); puffs = [];
 }
@@ -249,6 +250,8 @@ function update(dt) {
   if (grabbed) screech();
   const pace = dx / dt;
   travel += dx;
+  peak = Math.max(peak, FLOOR - y);
+  if (swing) vined = true;
   for (const l of leaves) {
     l.x = (l.x - (l.v + pace / 3 - 30 * wind()) * dt + W + 20) % (W + 20);
     l.y = (l.y + l.v * dt) % HT;
@@ -264,7 +267,9 @@ function update(dt) {
   if (impact) {
     for (let i = 0; i < 16; i++) puffs.push({ x: MONKEY_X, y: FLOOR, color: 'rgba(206,172,128,0.7)', size: 3, vx: rand(-140, 140), vy: rand(-150, -30), life: rand(0.2, 0.5) });
     bits(MONKEY_X, 3, 'leaf', 140);
-    jolt(impact);
+    jolt(peak, vined);
+    peak = 0;
+    vined = false;
   }
   const stride = rig.phase;
   animate(dt, pace, impact);
