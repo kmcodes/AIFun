@@ -24,6 +24,7 @@ let score, record, cleared, eaten, resultTitle, bonus, bonusTime;
 let y, vy, speed, held, released, swing, fly, jumpBuffer, activeInput;
 let stumps, gap, bananas, bananaGap, vines, gorgeGap, lastPattern, puffs;
 let timeAtCap, sequenceLeft;
+let vineHelpSeen = false, helpAt = 0;           // the how-to card shows once per visit
 const ONLY = new URLSearchParams(location.search).get('event');   // ?event=vines to try one event
 const rand = (a, b) => a + Math.random() * (b - a);
 const leaves = Array.from({ length: 14 }, () => ({ x: rand(0, W), y: rand(0, HT), v: rand(25, 60), a: rand(0, 6) }));
@@ -129,6 +130,14 @@ function press(input) {
   }
   audio.resume();
   if (state === 'over' && performance.now() - overAt < 700) return;      // don't skip the results by accident
+  if (state === 'help') {
+    if (performance.now() - helpAt < 700) return;       // a tap meant as a jump mustn't skip it
+    state = 'playing';
+    held = false;
+    released = true;
+    last = undefined;
+    return;
+  }
   activeInput = input;
   if (state === 'paused') {
     state = 'playing';
@@ -182,7 +191,7 @@ function gameOver(title = 'Bonk!') {
 }
 
 function update(dt) {
-  if (state === 'over' || state === 'paused' || dt <= 0) return;
+  if (state === 'over' || state === 'paused' || state === 'help' || dt <= 0) return;
   bonusTime = Math.max(0, bonusTime - dt);
   const run = state === 'playing' ? speed : 240;
   const m = { y, vy, released, held, swing, fly };
@@ -224,6 +233,15 @@ function update(dt) {
     gap = 330;
   }
   vines = vines.filter(v => v.x + Vine.GAP > -20 || v === swing);
+  // explain vines once, when the first gorge is in sight and the monkey is on the ground
+  if (!vineHelpSeen && y === FLOOR && vines.some(v => v.x < W - 100 && v.x > MONKEY_X)) {
+    vineHelpSeen = true;
+    state = 'help';
+    helpAt = performance.now();
+    activeInput = null;
+    jumpBuffer = pending = 0;
+    return;
+  }
   if (vines.some(v => v.x + Vine.GAP > W - 200)) gap = Math.max(gap, 330);      // clear ground past a gorge
   if (director.event === 'shower' && director.phase === 'event') {
     bananaGap -= speed * dt;
@@ -275,7 +293,7 @@ let procedural = readSetting('monkeyScenery') !== 'classic';
 const STEP = 1 / 120;
 let last, pending = 0;
 function frame(now) {
-  if (last !== undefined && state !== 'paused') {
+  if (last !== undefined && state !== 'paused' && state !== 'help') {
     pending += Math.max(0, Math.min(0.1, (now - last) / 1000));
     while (pending + 1e-10 >= STEP) {
       update(STEP);

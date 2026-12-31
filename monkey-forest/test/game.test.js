@@ -98,3 +98,37 @@ test('late runs add triples with recovery time', () => {
   assert.equal(run('gap'),387);
   assert.ok(run('gap=0; update(STEP); gap=0; update(STEP); !sequenceLeft && gap>=450'));
 });
+
+const vineAhead = "state='playing'; vines=[Vine.create(500)]; update(STEP)";
+
+test('the first vine freezes the run on the how-to card', () => {
+  const {run} = game();
+  run(vineAhead);
+  assert.equal(run('state'), 'help');
+  assert.equal(run('frame(0); frame(1000); vines[0].x + score'), run('vines[0].x + score'));
+  assert.ok(run('vines[0].x > 450'));
+});
+
+test('the card ignores an early tap, then resumes without jumping', () => {
+  const {run, listeners} = game();
+  run(vineAhead);
+  listeners.pointerdown({pointerId:1}); listeners.pointerup({pointerId:1});
+  assert.equal(run('state'), 'help');
+  run('helpAt -= 1000');
+  listeners.pointerdown({pointerId:2});
+  assert.equal(run('state'), 'playing');
+  assert.ok(run('!held && vy === 0'));
+});
+
+test('the card shows only once, even after a restart', () => {
+  const {run} = game();
+  run(vineAhead);
+  run(`reset(); ${vineAhead}`);
+  assert.equal(run('state'), 'playing');
+});
+
+test('the card waits until the monkey has landed', () => {
+  const {run} = game();
+  run(`y=FLOOR-100; ${vineAhead}`);
+  assert.equal(run('state'), 'playing');
+});

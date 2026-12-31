@@ -534,6 +534,7 @@ function draw() {
     ctx.font = '18px system-ui';
     ctx.fillText('Tap or press Space to resume', W / 2, 266);
   }
+  if (state === 'help') vineHowTo();
   if (state === 'ready') {
     ctx.fillStyle = 'rgba(244,240,224,0.88)';        // panel so trees don't hide the text
     ctx.fillRect(W / 2 - 190, 108, 380, 122);
