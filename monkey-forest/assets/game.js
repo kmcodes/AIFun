@@ -20,11 +20,16 @@ muteButton.addEventListener('click', () => { setMuted(!muted); muteButton.blur()
 
 // Android can turn the screen for a full-screen page, even with rotation locked. iPhones can't.
 const fullButton = document.getElementById('full');
+// Android covers the top of a new full screen with its own notice; wait it out, with bananas.
+const WAIT = 4000;
+let readyUntil = 0, juggled = 3;
 fullButton.hidden = !(document.documentElement?.requestFullscreen && typeof screen !== 'undefined' && screen.orientation?.lock);
 fullButton.addEventListener('click', async () => {
   try {
     await document.documentElement.requestFullscreen();
     await screen.orientation.lock('landscape');
+    readyUntil = performance.now() + WAIT;
+    juggled = 3;
   } catch {
     fullButton.hidden = true;
     document.exitFullscreen().catch(() => {});
@@ -143,6 +148,11 @@ function press(input) {
     master.connect(audio.destination);
   }
   audio.resume();
+  if (performance.now() < readyUntil) {      // not playing yet: just more bananas
+    juggled = Math.min(12, juggled + 1);
+    screech();
+    return;
+  }
   if (state === 'over' && performance.now() - overAt < 700) return;      // don't skip the results by accident
   if (state === 'help') {
     if (performance.now() - helpAt < 700) return;       // a tap meant as a jump mustn't skip it

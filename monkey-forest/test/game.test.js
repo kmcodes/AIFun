@@ -169,3 +169,21 @@ test('if the screen refuses to turn, leave full screen and drop the button', asy
   assert.deepEqual(calls, ['full', 'landscape', 'exit']);
   assert.ok(full.hidden);
 });
+
+test('after turning full screen, taps add bananas instead of starting until the wait ends', async () => {
+  const {run, listeners, full} = game(false, true, () => {});
+  await full.click();
+  const before = run('juggled');
+  listeners.pointerdown({pointerId:1}); listeners.pointerup({pointerId:1});
+  assert.equal(run('state'), 'ready');
+  assert.equal(run('juggled'), before + 1);
+  run('readyUntil = 0');
+  listeners.pointerdown({pointerId:2});
+  assert.equal(run('state'), 'playing');
+});
+
+test('no wait when the screen refuses to turn', async () => {
+  const {run, full} = game(false, true, () => { throw Error('no'); });
+  await full.click();
+  assert.equal(run('readyUntil'), 0);
+});

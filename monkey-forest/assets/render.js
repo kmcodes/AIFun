@@ -409,6 +409,27 @@ function credit() {
 
 const KEEP_PLAYING = 'Keep playing: more surprises await!';
 
+const WAITING = ['Peeling bananas…', 'Untangling vines…', 'Waking the hedgehogs…'];
+
+// a countdown over a juggle of bananas, all low enough to clear the system notice
+function getReady() {
+  const now = performance.now(), left = readyUntil - now;
+  ctx.fillStyle = 'rgba(10,20,17,0.6)';
+  ctx.fillRect(0, 0, W, HT);
+  for (let i = 0; i < juggled; i++) {
+    const a = now / 450 + i * 2 * Math.PI / juggled;
+    banana(W / 2 + 190 * Math.cos(a), 265 + 90 * Math.sin(a));
+  }
+  ctx.textAlign = 'center';
+  const write = (text, y, size, color) => {
+    ctx.font = `bold ${size}px system-ui`; ctx.fillStyle = color; ctx.fillText(text, W / 2, y);
+  };
+  write('Get ready…', 230, 30, '#f4f0e0');
+  write(Math.ceil(left / 1000), 305, 68 + 14 * (left % 1000) / 1000, '#ffdf74');    // each number lands with a pop
+  write(WAITING[Math.floor((WAIT - left) / 1400) % WAITING.length], 395, 20, '#f4f0e0');
+  write('Tap to juggle more!', 430, 17, '#ffdf74');
+}
+
 function results() {
   const write = (text, y, size, color = '#14241f') => {
     ctx.font = `bold ${size}px system-ui`; ctx.fillStyle = color; ctx.fillText(text, W / 2, y);
@@ -498,6 +519,7 @@ function draw() {
   shafts(0.05);
   bloom();
 
+  if (performance.now() < readyUntil) return getReady();
   if (state === 'over') return results();
 
   ctx.fillStyle = 'rgba(244,240,224,0.8)';          // backing so tree trunks don't hide the score

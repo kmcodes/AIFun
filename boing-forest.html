@@ -992,6 +992,27 @@ function credit() {
 
 const KEEP_PLAYING = 'Keep playing: more surprises await!';
 
+const WAITING = ['Peeling bananas…', 'Untangling vines…', 'Waking the hedgehogs…'];
+
+// a countdown over a juggle of bananas, all low enough to clear the system notice
+function getReady() {
+  const now = performance.now(), left = readyUntil - now;
+  ctx.fillStyle = 'rgba(10,20,17,0.6)';
+  ctx.fillRect(0, 0, W, HT);
+  for (let i = 0; i < juggled; i++) {
+    const a = now / 450 + i * 2 * Math.PI / juggled;
+    banana(W / 2 + 190 * Math.cos(a), 265 + 90 * Math.sin(a));
+  }
+  ctx.textAlign = 'center';
+  const write = (text, y, size, color) => {
+    ctx.font = `bold ${size}px system-ui`; ctx.fillStyle = color; ctx.fillText(text, W / 2, y);
+  };
+  write('Get ready…', 230, 30, '#f4f0e0');
+  write(Math.ceil(left / 1000), 305, 68 + 14 * (left % 1000) / 1000, '#ffdf74');    // each number lands with a pop
+  write(WAITING[Math.floor((WAIT - left) / 1400) % WAITING.length], 395, 20, '#f4f0e0');
+  write('Tap to juggle more!', 430, 17, '#ffdf74');
+}
+
 function results() {
   const write = (text, y, size, color = '#14241f') => {
     ctx.font = `bold ${size}px system-ui`; ctx.fillStyle = color; ctx.fillText(text, W / 2, y);
@@ -1081,6 +1102,7 @@ function draw() {
   shafts(0.05);
   bloom();
 
+  if (performance.now() < readyUntil) return getReady();
   if (state === 'over') return results();
 
   ctx.fillStyle = 'rgba(244,240,224,0.8)';          // backing so tree trunks don't hide the score
@@ -1272,11 +1294,16 @@ muteButton.addEventListener('click', () => { setMuted(!muted); muteButton.blur()
 
 // Android can turn the screen for a full-screen page, even with rotation locked. iPhones can't.
 const fullButton = document.getElementById('full');
+// Android covers the top of a new full screen with its own notice; wait it out, with bananas.
+const WAIT = 4000;
+let readyUntil = 0, juggled = 3;
 fullButton.hidden = !(document.documentElement?.requestFullscreen && typeof screen !== 'undefined' && screen.orientation?.lock);
 fullButton.addEventListener('click', async () => {
   try {
     await document.documentElement.requestFullscreen();
     await screen.orientation.lock('landscape');
+    readyUntil = performance.now() + WAIT;
+    juggled = 3;
   } catch {
     fullButton.hidden = true;
     document.exitFullscreen().catch(() => {});
@@ -1395,6 +1422,11 @@ function press(input) {
     master.connect(audio.destination);
   }
   audio.resume();
+  if (performance.now() < readyUntil) {      // not playing yet: just more bananas
+    juggled = Math.min(12, juggled + 1);
+    screech();
+    return;
+  }
   if (state === 'over' && performance.now() - overAt < 700) return;      // don't skip the results by accident
   if (state === 'help') {
     if (performance.now() - helpAt < 700) return;       // a tap meant as a jump mustn't skip it
